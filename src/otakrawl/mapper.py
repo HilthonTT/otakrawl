@@ -12,7 +12,7 @@ from lxml import etree
 
 from .core.models import canonicalize_url
 from .downloader.middlewares import DEFAULT_USER_AGENT, RobotsTxtMiddleware
-from .downloader.middlewares.robots import RobotRules, read_capped, read_robots_txt
+from .downloader.robotstxt import RobotRules, read_capped, read_robots_txt
 from .parsing.document import parse_html
 
 log = logging.getLogger(__name__)
