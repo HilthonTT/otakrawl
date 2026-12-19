@@ -44,6 +44,10 @@ def run_cli(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, s
         ["anime", "airing", "--days", "inf"],
         ["anime", "list", "someone", "--status", "watching"],
         ["manga", "chapters", "x", "--pages", "0"],
+        ["map", "ftp://x.example"],
+        ["map", "https://"],
+        ["markdown", "https://x.example:port/"],
+        ["markdown", "not a url"],
     ],
 )
 def test_parser_rejects_bad_values(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
@@ -62,6 +66,20 @@ def test_bad_mangadex_id_is_a_usage_error(capsys: pytest.CaptureFixture[str]) ->
     code, _, err = run_cli(capsys, "manga", "chapters", "one piece")
     assert code == cli.EXIT_USAGE
     assert "not a MangaDex manga ID" in err
+
+
+@pytest.mark.parametrize("command", ["map", "markdown"])
+@pytest.mark.parametrize(
+    ("given", "url"),
+    [
+        ("x.example/a", "https://x.example/a"),
+        ("x.example:8080", "https://x.example:8080"),
+        ("x.example/?next=http://y.example", "https://x.example/?next=http://y.example"),
+        ("http://x.example", "http://x.example"),
+    ],
+)
+def test_url_scheme_defaults_to_https(command: str, given: str, url: str) -> None:
+    assert cli.build_parser().parse_args([command, given]).url == url
 
 
 @pytest.mark.parametrize(

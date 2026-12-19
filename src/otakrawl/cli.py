@@ -21,12 +21,14 @@ import argparse
 import asyncio
 import json
 import logging
+import re
 import sys
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import __version__
 from .core.engine import Engine
@@ -198,6 +200,22 @@ def _positive_int(value: str) -> int:
     return n
 
 
+def _web_url(value: str) -> str:
+    """An http(s) URL; ``https://`` is assumed when the scheme is left out."""
+    url = value.strip()
+    if not re.match(r"[a-z][a-z0-9+.-]*://", url, re.IGNORECASE):  # not the one in "?next=http://..."
+        url = "https://" + url.removeprefix("//")
+    try:
+        parts = urlsplit(url)
+        _ = parts.port  # a port that is not a number raises
+        valid = parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        valid = False
+    if not valid or any(c.isspace() for c in url):
+        raise argparse.ArgumentTypeError(f"must be an http(s) URL, got {value!r}")
+    return url
+
+
 def _add_common_options(parser: argparse.ArgumentParser, *, command: bool, engine: bool = True) -> None:
     """The options accepted both before and after the command.
 
@@ -237,13 +255,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("markdown", help="print one page as Markdown")
-    p.add_argument("url")
+    p.add_argument("url", type=_web_url)
     p.add_argument("--full-page", action="store_true", help="keep navigation, header and footer")
     _add_common_options(p, command=True)
     p.set_defaults(func=_cmd_markdown)
 
     p = sub.add_parser("map", help="list a site's URLs")
-    p.add_argument("url")
+    p.add_argument("url", type=_web_url)
     p.add_argument("--include", action="append", help="keep URLs matching this pattern (repeatable)")
     p.add_argument("--exclude", action="append", help="drop URLs matching this pattern (repeatable)")
     p.add_argument("--limit", type=_positive_int, default=5000)

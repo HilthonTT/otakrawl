@@ -18,5 +18,5 @@ crawl's counters as JSON on stderr at the end. `--cache DIR` keeps responses in 
 and replays them, which saves the sources' rate limits while you experiment.
 
 These options go before or after the command. `map` refuses `--cache` and `--stats`, and `anime lookup`
-prints no `--stats`. An `-o` path that cannot be written (a missing folder) is refused before anything
-is fetched.
+prints no `--stats`. A URL without a scheme gets `https://`, and an `-o` path that cannot be written (a
+missing folder) is refused before anything is fetched.
