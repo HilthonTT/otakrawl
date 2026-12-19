@@ -30,7 +30,7 @@ from .spider import Spider
 
 log = logging.getLogger(__name__)
 
-_SELECTOR_MODULE = __name__.rsplit(".", 2)[0] + ".parsing.selector"
+_ADAPTIVE_MODULE = __name__.rsplit(".", 2)[0] + ".parsing.adaptive"
 
 
 class Engine:
@@ -326,10 +326,10 @@ class Engine:
             await self.fetcher.close()
         except Exception as exc:
             failed("Closing the fetcher", exc)
-        selector = sys.modules.get(_SELECTOR_MODULE)  # only if some page was parsed
-        if selector is not None:
+        adaptive = sys.modules.get(_ADAPTIVE_MODULE)  # only if some page was parsed
+        if adaptive is not None:
             try:
-                await selector.flush_dirty_stores()
+                await adaptive.flush_dirty_stores()
             except Exception as exc:
                 failed("Saving adaptive-selector fingerprints", exc)
         if error is not None:

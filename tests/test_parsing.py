@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from otakrawl.parsing import AdaptiveStore, Selector, parse_html, structured_data, to_markdown
-from otakrawl.parsing.selector import flush_dirty_stores, similarity
+from otakrawl.parsing.adaptive import flush_dirty_stores, similarity
 
 
 @pytest.mark.parametrize(
