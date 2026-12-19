@@ -185,6 +185,34 @@ def test_failed_command_leaves_output_file_alone(
     assert target.read_text("utf-8") == "previous run"
 
 
+@pytest.mark.parametrize("name", ["missing/page.md", "."])
+def test_unusable_output_path_is_refused_before_the_crawl(
+    name: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    fetcher = FakeFetcher(lambda r: json_reply({}))
+    use_fetcher(monkeypatch, fetcher)
+    code, _, err = run_cli(capsys, "markdown", "https://site.example/", "-o", str(tmp_path / name))
+    assert code == cli.EXIT_USAGE
+    assert "cannot write to" in err
+    assert fetcher.requests == []
+
+
+def test_failed_write_is_reported_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    async def fake(*args: Any, **kwargs: Any) -> list[str]:
+        return ["https://x.example/a"]
+
+    def full(*args: Any, **kwargs: Any) -> int:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cli, "map_site", fake)
+    monkeypatch.setattr(Path, "write_text", full)
+    code, _, err = run_cli(capsys, "map", "x.example", "-o", str(tmp_path / "urls.txt"))
+    assert code == cli.EXIT_EMPTY
+    assert "cannot write to" in err and "disk full" in err
+
+
 def _python(code: str) -> subprocess.CompletedProcess[bytes]:
     env = {**os.environ, "PYTHONPATH": SRC}
     env.pop("PYTHONIOENCODING", None)
