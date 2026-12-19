@@ -13,6 +13,7 @@ import pytest
 
 import otakrawl
 import otakrawl.cli as cli
+from otakrawl.cli import commands
 from otakrawl.core import Engine, Request
 
 from .conftest import FakeFetcher, json_reply, offline
@@ -22,7 +23,7 @@ SRC = str(Path(__file__).resolve().parents[1] / "src")
 
 def use_fetcher(monkeypatch: pytest.MonkeyPatch, fetcher: FakeFetcher) -> None:
     """Make every engine the CLI builds use ``fetcher`` and no middlewares."""
-    monkeypatch.setattr(cli, "Engine", lambda spider, **kw: Engine(spider, **{**kw, **offline(fetcher)}))
+    monkeypatch.setattr(commands, "Engine", lambda spider, **kw: Engine(spider, **{**kw, **offline(fetcher)}))
 
 
 def run_cli(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
@@ -109,7 +110,7 @@ def test_map_takes_output_after_the_command(
     async def fake(*args: Any, **kwargs: Any) -> list[str]:
         return ["https://x.example/a"]
 
-    monkeypatch.setattr(cli, "map_site", fake)
+    monkeypatch.setattr(commands, "map_site", fake)
     target = tmp_path / "urls.txt"
     code, out, _ = run_cli(capsys, "map", "x.example", "-o", str(target))
     assert (code, out) == (cli.EXIT_OK, "")
@@ -120,7 +121,7 @@ def test_map_takes_output_after_the_command(
 def test_map_refuses_options_it_cannot_honour(
     option: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(cli, "map_site", lambda *a, **k: pytest.fail("the site was contacted"))
+    monkeypatch.setattr(commands, "map_site", lambda *a, **k: pytest.fail("the site was contacted"))
     code, _, err = run_cli(capsys, *option, "map", "https://x.example")
     assert code == cli.EXIT_USAGE
     assert f"map does not support {option[0]}" in err
@@ -135,7 +136,7 @@ def test_lookup_prints_json_lines(
     async def fake(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
         return [{"title": "葬送のフリーレン"}, {"title": "Dungeon Meshi"}]
 
-    monkeypatch.setattr(cli, "lookup", fake)
+    monkeypatch.setattr(commands, "lookup", fake)
     code, out, _ = run_cli(capsys, "anime", "lookup", "frieren")
     assert code == cli.EXIT_OK
     assert [json.loads(line) for line in out.splitlines()] == [
@@ -148,7 +149,7 @@ def test_lookup_without_results(monkeypatch: pytest.MonkeyPatch, capsys: pytest.
     async def fake(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
         return []
 
-    monkeypatch.setattr(cli, "lookup", fake)
+    monkeypatch.setattr(commands, "lookup", fake)
     code, out, err = run_cli(capsys, "anime", "lookup", "zzz")
     assert (code, out) == (cli.EXIT_EMPTY, "")
     assert "nothing found" in err
@@ -234,7 +235,7 @@ def test_failed_write_is_reported_without_a_traceback(
     def full(*args: Any, **kwargs: Any) -> int:
         raise OSError("disk full")
 
-    monkeypatch.setattr(cli, "map_site", fake)
+    monkeypatch.setattr(commands, "map_site", fake)
     monkeypatch.setattr(Path, "write_text", full)
     code, _, err = run_cli(capsys, "map", "x.example", "-o", str(tmp_path / "urls.txt"))
     assert code == cli.EXIT_EMPTY
@@ -259,9 +260,9 @@ def test_version_through_python_m() -> None:
 def test_japanese_titles_survive_a_pipe() -> None:
     """A Windows pipe defaults to a legacy code page; the CLI writes UTF-8 regardless."""
     p = _python(
-        "import otakrawl.cli as c\n"
+        "import otakrawl.cli as c, otakrawl.cli.commands as commands\n"
         "async def fake(*a, **k): return [{'title': '葬送のフリーレン'}]\n"
-        "c.lookup = fake\n"
+        "commands.lookup = fake\n"
         "raise SystemExit(c.main(['anime', 'lookup', 'frieren']))"
     )
     assert p.returncode == 0, p.stderr.decode(errors="replace")
@@ -270,8 +271,8 @@ def test_japanese_titles_survive_a_pipe() -> None:
 
 def test_cache_option_reaches_every_engine(tmp_path: Path) -> None:
     args = cli.build_parser().parse_args(["--cache", str(tmp_path), "anime", "airing"])
-    assert cli._engine_kwargs(args) == {"cache_dir": str(tmp_path)}
-    assert cli._engine_kwargs(cli.build_parser().parse_args(["anime", "airing"])) == {}
+    assert commands.engine_kwargs(args) == {"cache_dir": str(tmp_path)}
+    assert commands.engine_kwargs(cli.build_parser().parse_args(["anime", "airing"])) == {}
 
 
 def test_stats_go_to_stderr(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
