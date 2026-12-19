@@ -98,6 +98,16 @@ def test_map_takes_output_after_the_command(
     assert target.read_text("utf-8") == "https://x.example/a\n"
 
 
+@pytest.mark.parametrize("option", [["--stats"], ["--cache", "dir"]])
+def test_map_refuses_options_it_cannot_honour(
+    option: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "map_site", lambda *a, **k: pytest.fail("the site was contacted"))
+    code, _, err = run_cli(capsys, *option, "map", "https://x.example")
+    assert code == cli.EXIT_USAGE
+    assert f"map does not support {option[0]}" in err
+
+
 # --- anime lookup ---------------------------------------------------------------------------
 
 

@@ -17,5 +17,6 @@ the command fails. `-v` logs each request and a progress line every minute. `--s
 crawl's counters as JSON on stderr at the end. `--cache DIR` keeps responses in `DIR` for 24 hours
 and replays them, which saves the sources' rate limits while you experiment.
 
-These options go before or after the command. An `-o` path that cannot be written (a missing folder) is
-refused before anything is fetched.
+These options go before or after the command. `map` refuses `--cache` and `--stats`, and `anime lookup`
+prints no `--stats`. An `-o` path that cannot be written (a missing folder) is refused before anything
+is fetched.

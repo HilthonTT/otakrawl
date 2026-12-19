@@ -119,6 +119,10 @@ def _cmd_markdown(args: argparse.Namespace) -> Outcome:
 
 
 def _cmd_map(args: argparse.Namespace) -> Outcome:
+    # map_site runs no Engine: say so rather than ignore the option.
+    unsupported = [flag for flag, value in (("--cache", args.cache), ("--stats", args.stats)) if value]
+    if unsupported:
+        raise ValueError(f"map does not support {' or '.join(unsupported)}")
     urls = asyncio.run(map_site(args.url, include=args.include, exclude=args.exclude, limit=args.limit))
     if not urls:
         return Outcome.failed(f"no URLs found for {args.url}")
@@ -194,11 +198,11 @@ def _positive_int(value: str) -> int:
     return n
 
 
-def _add_common_options(parser: argparse.ArgumentParser, *, command: bool) -> None:
+def _add_common_options(parser: argparse.ArgumentParser, *, command: bool, engine: bool = True) -> None:
     """The options accepted both before and after the command.
 
     On a ``command``'s own parser they have no default, which would overwrite a value
-    given before the command.
+    given before the command. ``engine=False`` leaves out those that need an Engine.
     """
 
     def default(value: Any) -> Any:
@@ -210,17 +214,19 @@ def _add_common_options(parser: argparse.ArgumentParser, *, command: bool) -> No
     parser.add_argument(
         "-o", "--output", default=default(None), help="write to this file instead of stdout (UTF-8)"
     )
+    if not engine:
+        return
     parser.add_argument(
         "--cache",
         metavar="DIR",
         default=default(None),
-        help="keep responses in DIR for 24 hours and replay them instead of fetching again",
+        help="keep responses in DIR for 24 hours and replay them instead of fetching again (not for map)",
     )
     parser.add_argument(
         "--stats",
         action="store_true",
         default=default(False),
-        help="print the crawl's counters as JSON to stderr at the end (not for anime lookup)",
+        help="print the crawl's counters as JSON to stderr at the end (not for map or anime lookup)",
     )
 
 
@@ -241,7 +247,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--include", action="append", help="keep URLs matching this pattern (repeatable)")
     p.add_argument("--exclude", action="append", help="drop URLs matching this pattern (repeatable)")
     p.add_argument("--limit", type=_positive_int, default=5000)
-    _add_common_options(p, command=True)
+    _add_common_options(p, command=True, engine=False)
     p.set_defaults(func=_cmd_map)
 
     anime = sub.add_parser("anime", help="anime/manga metadata").add_subparsers(
