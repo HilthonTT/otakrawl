@@ -16,15 +16,8 @@ from urllib.parse import urlencode
 from ...core.models import Request
 from .records import from_anilist
 from .records.fields import _date, _get, _number
-from .spiders import (
-    ANILIST_MEDIA_FIELDS,
-    KINDS,
-    AniListApiSpider,
-    ApiSpider,
-    MangaDexSpider,
-    _choice,
-    _clamp,
-)
+from .spiders import ANILIST_MEDIA_FIELDS, KINDS, AniListApiSpider, ApiSpider, MangaDexSpider
+from .spiders.base import _choice, _clamp
 
 #: AniList list statuses, lower-cased.
 LIST_STATUSES = ("current", "planning", "completed", "dropped", "paused", "repeating")
