@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 import logging
 import sys
 import time
@@ -11,20 +10,14 @@ from pathlib import Path
 from typing import Any
 
 from ..downloader.fetcher import FetcherRouter
-from ..downloader.middlewares import (
-    DEFAULT_USER_AGENT,
-    AutoThrottleMiddleware,
-    BaseMiddleware,
-    DefaultHeadersMiddleware,
-    HttpCacheMiddleware,
-    RedirectMiddleware,
-    RetryMiddleware,
-    RobotsTxtMiddleware,
-)
+from ..downloader.middlewares import BaseMiddleware, HttpCacheMiddleware
+from ..downloader.middlewares.chain import MiddlewareChain, default_middlewares
 from ..exceptions import ResponseSkipped
 from ..pipelines import Pipeline
+from ..pipelines.runner import PipelineRunner
 from .jobstate import JobState
-from .models import Item, Request, Response
+from .models import Item, Request
+from .outputs import iterate_outputs
 from .scheduler import Scheduler
 from .spider import Spider
 
@@ -126,15 +119,9 @@ class Engine:
             max_pages=settings["max_pages"],
         )
         if middlewares is None:
-            middlewares = [
-                DefaultHeadersMiddleware(user_agent=spider.user_agent, rotate=spider.rotate_user_agents),
-                RedirectMiddleware(),
-                RetryMiddleware(),
-                AutoThrottleMiddleware(site_delays=spider.site_delays),
-            ]
-            if obey_robots:
-                # Rules for the bot's own name apply to it, not only the "*" group.
-                middlewares.insert(0, RobotsTxtMiddleware(agent=spider.user_agent or DEFAULT_USER_AGENT))
+            middlewares = default_middlewares(
+                spider.user_agent, spider.rotate_user_agents, spider.site_delays, obey_robots
+            )
         else:
             middlewares = list(middlewares)
         if cache_dir is not None:
@@ -155,11 +142,8 @@ class Engine:
         self._delayed: dict[asyncio.Task[None], Request] = {}
         self._item_sink: Callable[[Item], Awaitable[None]] | None = None
         self._ran = False
-        # Items inside the pipelines, and the gate a checkpoint closes to let them drain.
-        self._in_pipelines = 0
-        self._pipelines_idle = asyncio.Event()
-        self._pipelines_open = asyncio.Event()
-        self._pipelines_open.set()
+        self._chain = MiddlewareChain(self.middlewares)
+        self._runner = PipelineRunner(self.pipelines, self.stats)
 
     def _check_unused(self) -> None:
         if self._ran:
@@ -180,16 +164,14 @@ class Engine:
         self._check_unused()
         self._ran = True
         self._cond = asyncio.Condition()
-        opened: list[Pipeline] = []
+        # The lists may have been replaced since the engine was built.
+        self._chain.middlewares, self._runner.pipelines = self.middlewares, self.pipelines
         started = finished = False
         background: list[asyncio.Task[None]] = []
         try:
             # Before the pipelines open: they need to know whether to continue their output.
             resumed = self._resume()
-            for p in self.pipelines:
-                p.stats = self.stats
-                await p.open()
-                opened.append(p)
+            await self._runner.open()
             if not resumed:
                 for req in self.spider.start_requests():
                     self._schedule(req)
@@ -212,7 +194,7 @@ class Engine:
             for task in background:
                 task.cancel()
             await asyncio.gather(*background, return_exceptions=True)
-            await self._shutdown(opened, started, finished)
+            await self._shutdown(started, finished)
         log.info("Finished %s:%s", self.spider.name, dict(self.stats))
         return self.items
 
@@ -267,21 +249,12 @@ class Engine:
         if saved is None:
             return False
         self.scheduler.restore(saved.requests, saved.seen, saved.scheduled)
-        if saved.pipelines and len(saved.pipelines) != len(self.pipelines):
-            log.warning(
-                "The saved crawl had %d pipeline(s) and this one has %d; their state is not restored",
-                len(saved.pipelines),
-                len(self.pipelines),
-            )
-        for i, p in enumerate(self.pipelines):
-            p.resumed = True
-            if len(saved.pipelines) == len(self.pipelines) and saved.pipelines[i] is not None:
-                p.set_state(saved.pipelines[i])
+        self._runner.restore(saved.pipelines)
         self.stats["resumed"] = len(saved.requests)
         log.info("Resuming %s with %d queued request(s)", self.spider.name, len(saved.requests))
         return True
 
-    async def _shutdown(self, pipelines: list[Pipeline], started: bool, finished: bool) -> None:
+    async def _shutdown(self, started: bool, finished: bool) -> None:
         """Save or clear the job state, then close everything, even if one step fails.
 
         A crawl that failed before it started leaves any saved state as it was.
@@ -307,12 +280,13 @@ class Engine:
                     self.job.clear()
                 else:
                     pending = self._pending_requests(delayed)
-                    states = [p.get_state() for p in self.pipelines]
-                    self.job.save(pending, self.scheduler.dupes.seen, self.scheduler.scheduled, states)
+                    self.job.save(
+                        pending, self.scheduler.dupes.seen, self.scheduler.scheduled, self._runner.states()
+                    )
                     log.info("Saved %d request(s) to %s to resume later", len(pending), self.job.path)
             except Exception as exc:
                 failed("Saving the job state", exc)
-        for p in pipelines:
+        for p in self._runner.opened:
             try:
                 await p.close()
             except Exception as exc:
@@ -364,19 +338,12 @@ class Engine:
         """
         if self.job is None:
             return 0
-        self._pipelines_open.clear()
-        try:
-            while self._in_pipelines:
-                self._pipelines_idle.clear()
-                await self._pipelines_idle.wait()
+        async with self._runner.paused():
             for p in self.pipelines:
                 await p.checkpoint()
             # No await from here on: one consistent snapshot.
             pending = self._pending_requests()
-            states = [p.get_state() for p in self.pipelines]
-            self.job.save(pending, self.scheduler.dupes.seen, self.scheduler.scheduled, states)
-        finally:
-            self._pipelines_open.set()
+            self.job.save(pending, self.scheduler.dupes.seen, self.scheduler.scheduled, self._runner.states())
         self.stats["checkpoints"] += 1
         log.debug("Checkpoint: saved %d request(s) to %s", len(pending), self.job.path)
         return len(pending)
@@ -411,10 +378,6 @@ class Engine:
                 p["errors"],
             )
 
-    def _ready_in(self, request: Request) -> float:
-        """Seconds before the middlewares would let ``request`` through without waiting."""
-        return max((mw.ready_in(request) for mw in self.middlewares), default=0.0)
-
     async def _worker(self) -> None:
         wake = self._wake
         while True:
@@ -422,7 +385,7 @@ class Engine:
                 while True:
                     # A site that must wait (AutoThrottle) is skipped for one that need not,
                     # so a slow site never ties up every worker while others sit idle.
-                    request, wait = self.scheduler.next_ready(self._ready_in)
+                    request, wait = self.scheduler.next_ready(self._chain.ready_in)
                     if request is not None:
                         break
                     if wait is None:
@@ -436,8 +399,7 @@ class Engine:
                             await asyncio.wait_for(wake.wait(), wait)
                         except asyncio.TimeoutError:
                             pass  # the soonest site may be contacted now
-                for mw in self.middlewares:
-                    mw.claim(request)
+                self._chain.claim(request)
                 self._active += 1
                 self._in_flight[id(request)] = request
             try:
@@ -449,8 +411,7 @@ class Engine:
                 self.stats["errors"] += 1
                 log.warning("Error on %s: %r", request.url, exc)
             finally:
-                for mw in self.middlewares:
-                    mw.release(request)
+                self._chain.release(request)
                 # The site's wait may be shorter now that this request is done: ask again.
                 self.scheduler.recheck(request.url)
             # Not reached on cancellation: the request stays in flight, and is saved with the job.
@@ -460,22 +421,15 @@ class Engine:
                 wake.notify_all()
 
     async def _process(self, request: Request) -> None:
-        response: Response | None = None
-        ran = len(self.middlewares)
-        for i, mw in enumerate(self.middlewares):
-            response = await mw.process_request(request)
-            if response is not None:  # short-circuit, e.g. blocked by robots.txt or cached
-                ran = i
-                break
+        response, ran = await self._chain.process_request(request)
         if response is None:
             try:
                 response = await self.fetcher.fetch(request)
             except Exception as exc:
-                for mw in reversed(self.middlewares):
-                    retry = await mw.process_exception(request, exc)
-                    if retry is not None:
-                        await self._reschedule(retry, reason=repr(exc))
-                        return
+                retry = await self._chain.process_exception(request, exc)
+                if retry is not None:
+                    await self._reschedule(retry, reason=repr(exc))
+                    return
                 if request.errback is None or isinstance(exc, ResponseSkipped):
                     raise
                 self.stats["errors"] += 1  # the failed fetch; an errback that fails is not another
@@ -487,17 +441,13 @@ class Engine:
             self.stats["pages"] += 1
         elif request.meta.get("cached"):
             self.stats["cached"] += 1
-        # Only middlewares that saw the request see the response: a robots.txt
-        # block was never downloaded, so AutoThrottle must not time it.
-        for mw in reversed(self.middlewares[:ran]):
-            result = await mw.process_response(request, response)
-            if isinstance(result, Request):
-                if (result.meta.get("redirect_times") or 0) > (request.meta.get("redirect_times") or 0):
-                    await self._follow_redirect(request, result, response.status)
-                else:
-                    await self._reschedule(result, reason=f"status {response.status}")
-                return
-            response = result
+        response, follow_up = await self._chain.process_response(request, response, ran)
+        if follow_up is not None:
+            if (follow_up.meta.get("redirect_times") or 0) > (request.meta.get("redirect_times") or 0):
+                await self._follow_redirect(request, follow_up, response.status)
+            else:
+                await self._reschedule(follow_up, reason=f"status {response.status}")
+            return
         # A robots.txt block is otakrawl's own answer, not the site's: never a page to parse.
         blocked = request.meta.get("robots_blocked") or request.meta.get("robots_unreachable")
         handled = (
@@ -521,7 +471,7 @@ class Engine:
 
     async def _run_callback(self, callback: Callable[..., Any], arg: Any) -> None:
         """Run a callback or errback and handle everything it yields or returns."""
-        async for output in self._iterate(callback(arg)):
+        async for output in iterate_outputs(callback(arg)):
             await self._handle_output(output)
 
     def _schedule(self, request: Request) -> bool:
@@ -583,23 +533,6 @@ class Engine:
             self.stats["retries_dropped"] += 1
             log.warning("Could not re-schedule %s (%s)", request.url, reason)
 
-    @staticmethod
-    async def _iterate(result: Any) -> AsyncIterator[Any]:
-        """Normalise every callback style into one async stream of outputs."""
-        if inspect.isasyncgen(result):
-            async for x in result:
-                yield x
-            return
-        if inspect.iscoroutine(result):
-            result = await result
-        # A single value; iterating a dict would yield its keys, a string its characters.
-        if isinstance(result, (dict, Request, str, bytes)):
-            yield result
-        elif result is not None:
-            for x in result:
-                if x is not None:
-                    yield x
-
     async def _handle_output(self, output: Any) -> None:
         if isinstance(output, Request):
             if await self._enqueue(output):
@@ -616,7 +549,7 @@ class Engine:
             log.warning("Ignoring callback output of type %s: %.80r", type(output).__name__, output)
             return
         item = output if isinstance(output, Item) else Item(output)
-        processed_item = await self._run_pipelines(item)
+        processed_item = await self._runner.run(item)
         if processed_item is None:
             return
         item = processed_item
@@ -625,30 +558,6 @@ class Engine:
         if self._item_sink is not None:
             await self._item_sink(item)
         self.stats["items"] += 1
-
-    async def _run_pipelines(self, item: Item) -> Item | None:
-        """Pass ``item`` through the pipelines; ``None`` if one dropped it or failed."""
-        while not self._pipelines_open.is_set():  # a checkpoint is being taken
-            await self._pipelines_open.wait()
-        self._in_pipelines += 1
-        try:
-            for p in self.pipelines:
-                try:
-                    processed = await p.process_item(item)
-                except Exception:
-                    # One bad item must not cost the rest of the page (CancelledError is not caught).
-                    self.stats["pipeline_errors"] += 1
-                    log.exception("Pipeline %r failed on %s", p, item.get("url", "an item"))
-                    return None
-                if processed is None:
-                    self.stats["dropped"] += 1
-                    return None
-                item = processed
-            return item
-        finally:
-            self._in_pipelines -= 1
-            if not self._in_pipelines:
-                self._pipelines_idle.set()
 
 
 def crawl(spider: Spider, **engine_kwargs: Any) -> list[Item]:
