@@ -1,4 +1,4 @@
-"""Shared test helpers: canned responses instead of the network."""
+"""Shared test helpers: canned responses instead of the network, and a spider to crawl them."""
 
 from __future__ import annotations
 
@@ -68,3 +68,21 @@ def _no_network(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", refuse)
+
+
+def any_page(request: Any) -> Any:
+    return html_reply("<p>hi</p>")
+
+
+class Pages(Spider):
+    """Page 0 links to pages 1..5; each page gives one item."""
+
+    name = "pages"
+    start_urls = ["https://site.example/0"]
+
+    def parse(self, response: Any) -> Any:
+        n = int(response.url.rsplit("/", 1)[1])
+        yield {"n": n}
+        if n == 0:
+            for i in range(1, 6):
+                yield response.follow(f"/{i}")
