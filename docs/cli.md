@@ -16,3 +16,5 @@ results, `1` nothing found or the source failed (the reason is on stderr), `2` b
 the command fails. `-v` logs each request and a progress line every minute. `--stats` prints the
 crawl's counters as JSON on stderr at the end. `--cache DIR` keeps responses in `DIR` for 24 hours
 and replays them, which saves the sources' rate limits while you experiment.
+
+These options go before or after the command.

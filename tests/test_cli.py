@@ -64,6 +64,40 @@ def test_bad_mangadex_id_is_a_usage_error(capsys: pytest.CaptureFixture[str]) ->
     assert "not a MangaDex manga ID" in err
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["markdown", "https://x.example"],
+        ["anime", "lookup", "x"],
+        ["anime", "season", "fall", "2023"],
+        ["anime", "airing"],
+        ["anime", "list", "someone"],
+        ["manga", "chapters", "x"],
+    ],
+)
+def test_common_options_go_before_or_after_the_command(command: list[str]) -> None:
+    options = ["-vv", "-o", "out", "--cache", "dir", "--stats"]
+    parse = cli.build_parser().parse_args
+    before, after = parse([*options, *command]), parse([*command, *options])
+    assert before == after
+    assert (after.verbose, after.output, after.cache, after.stats) == (2, "out", "dir", True)
+    plain = parse(command)
+    assert (plain.verbose, plain.output, plain.cache, plain.stats) == (0, None, None, False)
+
+
+def test_map_takes_output_after_the_command(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    async def fake(*args: Any, **kwargs: Any) -> list[str]:
+        return ["https://x.example/a"]
+
+    monkeypatch.setattr(cli, "map_site", fake)
+    target = tmp_path / "urls.txt"
+    code, out, _ = run_cli(capsys, "map", "x.example", "-o", str(target))
+    assert (code, out) == (cli.EXIT_OK, "")
+    assert target.read_text("utf-8") == "https://x.example/a\n"
+
+
 # --- anime lookup ---------------------------------------------------------------------------
 
 

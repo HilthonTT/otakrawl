@@ -8,6 +8,8 @@ All notable changes to otakrawl are listed here. The format follows
 
 ### Fixed
 
+- Command line: `-v`, `-o`, `--cache` and `--stats` are accepted after the command as well as before
+  it.
 - A malformed link (such as `http://[oops/`) no longer fails the page it is on:
   `Selector.links()`, `to_markdown()` and the default `Spider.parse` skip it, `from_structured()`
   leaves the cover URL out, and the scheduler refuses a request whose URL cannot be parsed
