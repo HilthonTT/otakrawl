@@ -1,74 +1,18 @@
-"""One record shape for anime and manga metadata from AniList, Jikan, Kitsu, MangaDex and web pages."""
+"""One ``from_<source>()`` converter per source: its own reply -> a shared record."""
 
 from __future__ import annotations
 
-import math
 import re
-import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from typing import Any
 from urllib.parse import urljoin
 
-from ...parsing.structured import find_types
-
-#: A metadata record: a plain dict with every key in FIELDS present.
-MediaRecord = dict[str, Any]
-
-FIELDS = (
-    "source",
-    "kind",
-    "format",
-    "title",
-    "title_english",
-    "title_native",
-    "alt_titles",
-    "status",
-    "episodes",
-    "chapters",
-    "volumes",
-    "season",
-    "year",
-    "start_date",
-    "score",
-    "genres",
-    "studios",
-    "authors",
-    "country",
-    "is_adult",
-    "cover_url",
-    "url",
-    "ids",
-)
-_TITLE_FIELDS = ("title", "title_english", "title_native")
-
-#: Every source's status words -> one vocabulary.
-STATUS = {
-    # AniList (already the target words)
-    "finished": "finished",
-    "releasing": "releasing",
-    "not_yet_released": "not_yet_released",
-    "cancelled": "cancelled",
-    "hiatus": "hiatus",
-    # Jikan / MyAnimeList
-    "finished airing": "finished",
-    "currently airing": "releasing",
-    "not yet aired": "not_yet_released",
-    "publishing": "releasing",
-    "on hiatus": "hiatus",
-    "discontinued": "cancelled",
-    "not yet published": "not_yet_released",
-    # MangaDex
-    "ongoing": "releasing",
-    "completed": "finished",
-    # Kitsu
-    "current": "releasing",
-    "upcoming": "not_yet_released",
-    "tba": "not_yet_released",
-    "unreleased": "not_yet_released",
-}
+from ....parsing.structured import find_types
+from .fields import MediaRecord, _date, _format, _get, _lower, _number, _unique, new_record, normalize_status
 
 #: Country of origin -> what the comic is usually called.
 COMIC_BY_COUNTRY = {"JP": "manga", "KR": "manhwa", "CN": "manhua", "TW": "manhua", "HK": "manhua"}
+
 #: MangaDex gives a language code, not a country.
 COUNTRY_BY_LANG = {"ja": "JP", "ko": "KR", "zh": "CN", "zh-hk": "HK", "zh-tw": "TW"}
 
@@ -79,110 +23,8 @@ _CREATOR_ROLE = re.compile(
 )
 
 _ANIME_LD_TYPES = ("TVSeries", "TVSeason", "Movie", "VideoObject", "CreativeWorkSeason")
+
 _MANGA_LD_TYPES = ("Book", "BookSeries", "ComicSeries", "ComicStory", "ComicIssue", "CreativeWorkSeries")
-
-
-# --- text and value helpers --------------------------------------------------
-
-
-def normalize_title(title: str | None) -> str:
-    """Comparison key for titles.
-
-    NFKC folds full-width forms (``ＦＲＩＥＲＥＮ`` -> ``frieren``), apostrophes
-    vanish, other punctuation becomes a space. Japanese, Korean and Chinese
-    characters are kept (``\\w`` is Unicode-aware).
-    """
-    t = unicodedata.normalize("NFKC", title or "").casefold()
-    t = re.sub(r"['‘’`]", "", t)
-    t = re.sub(r"[\W_]+", " ", t)
-    return " ".join(t.split())
-
-
-def name_key(name: str) -> frozenset[str]:
-    """Order-insensitive key for people and studios.
-
-    AniList writes "Kanehito Yamada", MangaDex "Yamada Kanehito", MyAnimeList
-    "Yamada, Kanehito"; all three give the same key.
-    """
-    return frozenset(normalize_title(name).split())
-
-
-#: How duplicates are spotted in each list field.
-_LIST_KEYS: dict[str, Callable[[Any], Any]] = {
-    "alt_titles": normalize_title,
-    "genres": normalize_title,
-    "studios": name_key,
-    "authors": name_key,
-}
-
-
-def _get(data: Any, *path: str, default: Any = None) -> Any:
-    """``data[a][b]...``, or ``default`` where a level is missing, ``None`` or not a dict."""
-    for key in path:
-        if not isinstance(data, dict):
-            return default
-        data = data.get(key)
-    return default if data is None else data
-
-
-def _lower(value: str | None) -> str | None:
-    return value.strip().lower() or None if value else None
-
-
-def normalize_status(value: str | None) -> str | None:
-    """Any source's status word -> the :data:`STATUS` vocabulary ("Finished Airing" -> "finished")."""
-    v = _lower(value)
-    return STATUS.get(v, v.replace(" ", "_")) if v else None
-
-
-def _format(value: str | None) -> str | None:
-    """ "Light Novel" / "TV_SHORT" / "One-shot" -> "light_novel" / "tv_short" / "one_shot"."""
-    v = _lower(value)
-    return re.sub(r"[\s-]+", "_", v) if v else None
-
-
-def _number(value: Any) -> int | float | None:
-    """ "12", "12.5", 12 -> a number; "", None, "?", True, "nan" -> None."""
-    if isinstance(value, bool):
-        return None
-    try:
-        n = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    if not math.isfinite(n):
-        return None
-    return int(n) if n.is_integer() else n
-
-
-def _unique(values: Iterable[Any], key: Callable[[Any], Any] = normalize_title) -> list[Any]:
-    """Drop empties and duplicates (by ``key``), strip strings, keep order.
-
-    A value whose key is empty (a title of only punctuation or emoji) is compared
-    as itself, so such values are not all merged into one.
-    """
-    seen: set[Any] = set()
-    out = []
-    for v in values:
-        if isinstance(v, str):
-            v = v.strip()
-        if not v:
-            continue
-        k = key(v) or v
-        if k not in seen:
-            seen.add(k)
-            out.append(v)
-    return out
-
-
-def _date(d: Any) -> str | None:
-    """``{"year": 2023, "month": 9, "day": 29}`` -> ``"2023-09-29"`` (partial dates allowed)."""
-    parts = []
-    for key, width in (("year", 4), ("month", 2), ("day", 2)):
-        n = _number(_get(d, key))
-        if not isinstance(n, int) or n <= 0:
-            break
-        parts.append(f"{n:0{width}d}")
-    return "-".join(parts) or None
 
 
 def _names(value: Any) -> list[str]:
@@ -198,30 +40,6 @@ def _western_order(name: str) -> str:
     """MyAnimeList's "Last, First" -> "First Last"."""
     last, sep, first = name.partition(", ")
     return f"{first} {last}" if sep else name
-
-
-# --- records -----------------------------------------------------------------
-
-
-def new_record(source: str, **values: Any) -> MediaRecord:
-    """A record with every field present; unknown keys in ``values`` are ignored.
-
-    List fields are never ``None``, ``ids`` is always a dict, and titles already
-    in a main title field are left out of ``alt_titles``.
-    """
-    rec: MediaRecord = dict.fromkeys(FIELDS)
-    rec.update({k: v for k, v in values.items() if k in FIELDS})
-    rec["source"] = source
-    for f, key in _LIST_KEYS.items():
-        rec[f] = _unique(rec[f] or [], key=key)
-    rec["ids"] = {k: v for k, v in (rec["ids"] or {}).items() if v}
-    _drop_main_titles(rec)
-    return rec
-
-
-def _drop_main_titles(rec: MediaRecord) -> None:
-    main = {normalize_title(rec[f]) for f in _TITLE_FIELDS if rec[f]}
-    rec["alt_titles"] = [t for t in rec["alt_titles"] if normalize_title(t) not in main]
 
 
 def from_anilist(m: dict[str, Any]) -> MediaRecord:
@@ -451,78 +269,3 @@ def from_structured(data: dict[str, Any], url: str, kind: str | None = None) -> 
         cover_url=_join(url, image) if isinstance(image, str) else None,
         url=obj.get("url") or url,
     )
-
-
-# --- merging -----------------------------------------------------------------
-
-
-def _match_keys(r: MediaRecord) -> list[tuple[Any, ...]]:
-    """Keys two records about the same work share: an ID, or title + kind + year."""
-    # MyAnimeList numbers anime and manga separately, so its IDs need the kind.
-    keys: list[tuple[Any, ...]] = [
-        (src, r.get("kind") if src == "mal" else None, v) for src, v in (r.get("ids") or {}).items() if v
-    ]
-    if r.get("year"):
-        keys += [
-            ("title", r.get("kind"), key, r["year"])
-            for key in {normalize_title(r.get(f)) for f in _TITLE_FIELDS}
-            if key
-        ]
-    return keys
-
-
-def merge_media(records: list[MediaRecord]) -> list[MediaRecord]:
-    """Join records about the same work.
-
-    Two records match when they share an ID (AniList / MyAnimeList / MangaDex;
-    MangaDex lists the other two), or have the same normalised title, kind **and**
-    year; requiring the year keeps remakes such as Hunter x Hunter (1999) and
-    (2011) apart. Earlier records win for single values, lists are combined,
-    ``is_adult`` is true if any source says so, and every source's score is kept
-    under ``"scores"``. Merging already merged records gives the same result.
-    """
-    parent = list(range(len(records)))
-
-    def root(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    owner: dict[tuple[Any, ...], int] = {}
-    for i, r in enumerate(records):
-        for k in _match_keys(r):
-            if k in owner:
-                parent[root(i)] = root(owner[k])
-            else:
-                owner[k] = i
-
-    groups: dict[int, list[MediaRecord]] = {}
-    for i, r in enumerate(records):
-        groups.setdefault(root(i), []).append(r)
-    return [_combine(group) for group in groups.values()]
-
-
-def _combine(group: list[MediaRecord]) -> MediaRecord:
-    out = new_record("+".join(_unique((s for r in group for s in r["source"].split("+")), key=str)))
-    scores: dict[str, Any] = {}
-    for r in group:
-        for f in FIELDS:
-            value = r.get(f)
-            if f == "source":
-                continue
-            if f == "ids":
-                out["ids"] = {**(value or {}), **out["ids"]}
-            elif f in _LIST_KEYS:
-                out[f] = _unique(out[f] + list(value or []), key=_LIST_KEYS[f])
-            elif f == "is_adult":
-                out[f] = True if value is True else out[f] if out[f] is not None else value
-            elif out[f] is None and value not in (None, ""):
-                out[f] = value
-        # A merged record carries its sources' scores already.
-        own = r.get("scores") or ({r["source"]: r["score"]} if r.get("score") is not None else {})
-        for src, s in own.items():
-            scores.setdefault(src, s)
-    _drop_main_titles(out)
-    out["scores"] = scores
-    return out

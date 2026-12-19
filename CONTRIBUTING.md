@@ -34,7 +34,7 @@ workflow.
 2. For a JSON API, subclass `ApiSpider` (or `AniListApiSpider` for another AniList query) in
    `src/otakrawl/sources/anime/`. Set `allowed_domains`, and `site_delays` from the API's
    published rate limit.
-3. Write a `from_<source>()` converter in `records.py` that fills the shared `FIELDS`, with
+3. Write a `from_<source>()` converter in `records/converters.py` that fills the shared `FIELDS`, with
    `ids` holding the MyAnimeList and AniList IDs whenever the source has them, so records merge.
 4. Add tests built from a real (trimmed) reply, and a line in `CHANGELOG.md`.
 

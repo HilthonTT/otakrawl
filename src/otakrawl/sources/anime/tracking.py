@@ -14,7 +14,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 from ...core.models import Request
-from .records import _date, _get, _number, from_anilist
+from .records import from_anilist
+from .records.fields import _date, _get, _number
 from .spiders import (
     ANILIST_MEDIA_FIELDS,
     KINDS,
