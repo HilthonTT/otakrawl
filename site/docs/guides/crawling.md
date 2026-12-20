@@ -1,3 +1,8 @@
+---
+title: Spiders and crawls
+description: Write spiders and run resumable, streaming crawls with the engine.
+---
+
 # Spiders and crawls
 
 ## Spiders, requests and responses

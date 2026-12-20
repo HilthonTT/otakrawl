@@ -1,3 +1,8 @@
+---
+title: Anime and manga
+description: Search AniList, MyAnimeList, Kitsu and MangaDex, and merge their records into one shape.
+---
+
 # Anime and manga
 
 `otakrawl.sources.anime` gives every source the same record: `title`, `title_english`,
@@ -48,8 +53,9 @@ watching = asyncio.run(Engine(AniListUserListSpider("username", statuses=["curre
 The API spiders send an honest user agent, use one connection per host and keep under each
 API's published rate limit. Adult titles are left out unless you pass `include_adult=True`.
 
-!!! warning
+::: warning
+Kitsu documents its API for public use, but `kitsu.app/robots.txt` disallows `/api/` for
+every crawler. With the default middlewares `KitsuSpider` is therefore blocked, and `lookup`
+does not use it. Running it means an engine with `obey_robots=False`, a choice left to you.
+:::
 
-    Kitsu documents its API for public use, but `kitsu.app/robots.txt` disallows `/api/` for
-    every crawler. With the default middlewares `KitsuSpider` is therefore blocked, and `lookup`
-    does not use it. Running it means an engine with `obey_robots=False`, a choice left to you.

@@ -1,3 +1,8 @@
+---
+title: Downloader
+description: The scheduler, the HTTP and browser fetchers, and the downloader middlewares.
+---
+
 # Downloader
 
 ## Scheduler

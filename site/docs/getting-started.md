@@ -1,4 +1,9 @@
-# otakrawl
+---
+title: Getting started
+description: Install otakrawl and its optional extras, then take a quick tour of the API.
+---
+
+# Getting started
 
 otakrawl fetches pages, finds what you want in them, and gives it back in a form you or a
 language model can use. It knows the anime and manga databases, AniList, MyAnimeList (through
@@ -7,7 +12,6 @@ built on [httpx](https://www.python-httpx.org/) and [lxml](https://lxml.de/).
 
 - **Anime and manga built in:** search, seasons, the airing schedule, new manga chapters and
   public watch lists, merged across sources by MyAnimeList and AniList IDs.
-
 - **Selectors that survive redesigns:** when a site renames its classes, otakrawl finds the
   element again by its shape.
 - **Pages as clean Markdown:** menus, cookie banners and scripts removed, ready for an LLM.
@@ -17,9 +21,9 @@ built on [httpx](https://www.python-httpx.org/) and [lxml](https://lxml.de/).
 - **HTTP first, browser when needed:** pages that look blocked or rendered by JavaScript are
   fetched again in headless Chromium.
 
-!!! note
-
-    otakrawl is in **early alpha**: the API may change between releases.
+::: info Early alpha
+otakrawl is in **early alpha**: the API may change between releases.
+:::
 
 ## Install
 
@@ -62,3 +66,11 @@ md = to_markdown(html, base_url="https://example.com/post/1")
 data = structured_data(html)
 products = find_types(data["json_ld"], "Product")
 ```
+
+## Next steps
+
+- [Anime and manga](./guides/anime): search the databases and merge their records.
+- [Spiders and crawls](./guides/crawling): write a spider for any site and run it with the engine.
+- [Parsing](./guides/parsing): selectors that survive redesigns, Markdown and structured data.
+- [Extraction with Claude](./guides/ai): when a page has no structure to read.
+- [Command line](./guides/cli): most of the above without writing Python.

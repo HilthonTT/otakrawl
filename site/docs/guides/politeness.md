@@ -1,3 +1,8 @@
+---
+title: Crawl politely
+description: What otakrawl does to respect the sites it crawls, and what is left to you.
+---
+
 # Crawl politely
 
 Read a site's terms and `robots.txt`, prefer its official API when it has one, keep your request

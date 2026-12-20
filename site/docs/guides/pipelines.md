@@ -1,3 +1,8 @@
+---
+title: Item pipelines
+description: Clean, filter, deduplicate and write items as they are scraped.
+---
+
 # Item pipelines
 
 Each item passes through the pipelines in order. Subclass `Pipeline` and override `open()`,

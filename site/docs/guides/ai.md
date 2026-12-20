@@ -1,8 +1,13 @@
+---
+title: Extraction with Claude
+description: Turn pages into structured data with Claude, or let an agent carry out a task in a browser.
+---
+
 # Extraction with Claude
 
 Two optional tools use the [Claude API](https://platform.claude.com/docs): `AIExtractor` turns a page
 into data of the shape you ask for, and `BrowserAgent` carries out a task in a browser. Both cost
-tokens, so try JSON-LD, OpenGraph and selectors first (see [Parsing](parsing.md)).
+tokens, so try JSON-LD, OpenGraph and selectors first (see [Parsing](./parsing)).
 
 ```bash
 pip install "otakrawl[ai] @ git+https://github.com/HilthonTT/otakrawl"
@@ -63,11 +68,11 @@ result = asyncio.run(agent.run("When does the next episode air?", start_url="htt
 print(result)  # {"answer": "...", "success": True, "steps": 4}
 ```
 
-!!! warning
-
-    A web page can contain text written to mislead the model. The agent is told to treat pages as
-    untrusted data, but that is no guarantee. Set `allowed_domains`, and do not give it tasks where a
-    wrong click does harm.
+::: warning
+A web page can contain text written to mislead the model. The agent is told to treat pages as
+untrusted data, but that is no guarantee. Set `allowed_domains`, and do not give it tasks where a
+wrong click does harm.
+:::
 
 The agent opens only pages that `allowed_domains` and robots.txt allow, and leaves sites that set
 `ai-input=no`. A redirect is followed by the browser before it can be checked: the target is then

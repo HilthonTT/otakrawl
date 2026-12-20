@@ -104,16 +104,16 @@ The command line does the same: `otakrawl anime lookup "dungeon meshi" --kind ma
 
 The full guide and API reference are at **https://hilthontt.github.io/otakrawl/**:
 
-- [Anime and manga](https://hilthontt.github.io/otakrawl/anime/)
-- [Command line](https://hilthontt.github.io/otakrawl/cli/)
-- [Parsing](https://hilthontt.github.io/otakrawl/parsing/)
-- [Mapping a site](https://hilthontt.github.io/otakrawl/mapping/)
-- [Spiders and crawls](https://hilthontt.github.io/otakrawl/crawling/)
-- [Downloader](https://hilthontt.github.io/otakrawl/downloader/)
-- [Item pipelines](https://hilthontt.github.io/otakrawl/pipelines/)
-- [Extraction with Claude](https://hilthontt.github.io/otakrawl/ai/)
-- [Crawl politely](https://hilthontt.github.io/otakrawl/politeness/)
-- [API reference](https://hilthontt.github.io/otakrawl/api/)
+- [Anime and manga](https://hilthontt.github.io/otakrawl/docs/guides/anime)
+- [Command line](https://hilthontt.github.io/otakrawl/docs/guides/cli)
+- [Parsing](https://hilthontt.github.io/otakrawl/docs/guides/parsing)
+- [Mapping a site](https://hilthontt.github.io/otakrawl/docs/guides/mapping)
+- [Spiders and crawls](https://hilthontt.github.io/otakrawl/docs/guides/crawling)
+- [Downloader](https://hilthontt.github.io/otakrawl/docs/guides/downloader)
+- [Item pipelines](https://hilthontt.github.io/otakrawl/docs/guides/pipelines)
+- [Extraction with Claude](https://hilthontt.github.io/otakrawl/docs/guides/ai)
+- [Crawl politely](https://hilthontt.github.io/otakrawl/docs/guides/politeness)
+- [API reference](https://hilthontt.github.io/otakrawl/docs/api/)
 
 ## Development
 

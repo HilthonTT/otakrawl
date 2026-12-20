@@ -169,8 +169,13 @@ conda-meta/
 # Rope project settings
 .ropeproject
 
-# mkdocs/Zensical documentation
-/site
+# Docs site (VitePress): dependencies, build output, and the files scripts generate
+site/node_modules/
+site/.vitepress/dist/
+site/.vitepress/cache/
+site/public/media/
+site/docs/api/
+/_site/
 
 # mypy
 .mypy_cache/

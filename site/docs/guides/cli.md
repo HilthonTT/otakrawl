@@ -1,3 +1,8 @@
+---
+title: Command line
+description: The otakrawl command for anime lookups, seasons, airing schedules, Markdown and site maps.
+---
+
 # Command line
 
 ```bash

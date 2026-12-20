@@ -1,3 +1,8 @@
+---
+title: Parsing
+description: Adaptive CSS and XPath selectors, HTML to Markdown, and JSON-LD and OpenGraph data.
+---
+
 # Parsing
 
 Everything lives in `otakrawl.parsing`.

@@ -1,0 +1,78 @@
+# Build the documentation site on every pull request that touches it; publish it to GitHub Pages
+# from main. Settings > Pages > Source must be "GitHub Actions".
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - src/otakrawl/**
+      - assets/brand/**
+      - CHANGELOG.md
+      - scripts/gen_api.py
+      - scripts/build-site.sh
+      - .github/workflows/pages.yml
+  pull_request:
+    paths:
+      - site/**
+      - src/otakrawl/**
+      - assets/brand/**
+      - CHANGELOG.md
+      - scripts/gen_api.py
+      - scripts/build-site.sh
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # "Last updated" on each page comes from the git history
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install "griffe>=1.5,<2"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - id: pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v6
+      - name: Build the site
+        env:
+          # The path Pages serves the site under: /otakrawl/, or / with a custom domain.
+          DOCS_BASE: ${{ steps.pages.outputs.base_path || '/otakrawl' }}/
+          DOCS_SITE_URL: ${{ steps.pages.outputs.base_url || 'https://hilthontt.github.io/otakrawl' }}/
+        run: bash scripts/build-site.sh _site
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
