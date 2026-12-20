@@ -221,3 +221,9 @@ def test_map_site_stops_fetching_once_full(site: dict[str, Any]) -> None:
     asyncio.run(mapper.map_site("https://site.example/", limit=1, delay=0))
     # /sitemap.xml alone gives 2 URLs; most of the 20 nested sitemaps are never fetched.
     assert site["peak"] <= mapper.MAX_CONCURRENT_SITEMAPS
+
+
+def test_start_page_links_follow_the_base_href(monkeypatch: pytest.MonkeyPatch) -> None:
+    html = '<head><base href="/docs/"></head><a href="p1">x</a><a href="http://[oops/">y</a>'
+    _site(monkeypatch, {"https://site.example/": httpx.Response(200, html=html)})
+    assert _map() == ["https://site.example/docs/p1"]

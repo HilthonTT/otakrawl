@@ -253,3 +253,32 @@ def test_an_older_snapshot_never_replaces_a_newer_one(tmp_path: Path) -> None:
     store._write(2, '{"new": {}}')
     store._write(1, '{"old": {}}')  # a slower writer finishing last
     assert json.loads((tmp_path / "store.json").read_text("utf-8")) == {"new": {}}
+
+
+def _page(body: str) -> str:
+    return f"<!doctype html><html><head><title>t</title></head><body>{body}</body></html>"
+
+
+@pytest.mark.parametrize("name", ["page has-sidebar", "layout-with-sidebar", "multimodal-intro"])
+def test_markdown_keeps_content_whose_class_only_resembles_boilerplate(name: str) -> None:
+    assert to_markdown(_page(f'<div class="{name}"><p>Real</p></div>')) == "Real\n"
+
+
+@pytest.mark.parametrize("name", ["cookie-banner", "site_sidebar", "modal"])
+def test_markdown_still_drops_boilerplate(name: str) -> None:
+    assert to_markdown(_page(f'<p>Real</p><div class="{name}">junk</div>')) == "Real\n"
+
+
+def test_markdown_keeps_every_article_of_a_listing() -> None:
+    md = to_markdown(_page("<article><p>one</p></article><article><p>two</p></article>"))
+    assert md == "one\n\ntwo\n"
+
+
+def test_markdown_keeps_links_in_tables() -> None:
+    md = to_markdown('<table><tr><td><a href="/x">x</a></td></tr></table>', "https://e.example/")
+    assert "| [x](https://e.example/x) |" in md
+
+
+def test_markdown_keeps_line_breaks_of_code_in_lists() -> None:
+    md = to_markdown("<ul><li>run<pre>a\n  b</pre></li></ul>")
+    assert md == "- run\n  ```\n  a\n    b\n  ```\n"

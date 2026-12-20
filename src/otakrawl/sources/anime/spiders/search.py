@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ....core.engine import Engine
@@ -28,16 +28,19 @@ SOURCES: dict[str, Callable[[str, str, int], Spider]] = {
 MANGA_ONLY_SOURCES = frozenset({"mangadex"})
 
 #: Engine stats that mean a source did not answer as it should.
-_PROBLEM_STATS = ("errors", "retries_dropped", "robots_blocked", "invalid_output")
+_PROBLEM_STATS = ("errors", "retries_dropped", "robots_blocked", "robots_unreachable", "invalid_output")
+
+
+def crawl_problems(stats: Mapping[str, int]) -> dict[str, int]:
+    """The counters in an engine's ``stats`` that mean some pages gave no results."""
+    return {k: v for k, v in stats.items() if v and (k in _PROBLEM_STATS or k.startswith("status_"))}
 
 
 async def _run_source(source: str, engine: Engine) -> list[MediaRecord]:
     items = await engine.run()
     # The engine logs and counts failed pages instead of raising: report them per source,
     # or a source that failed would look like one that found nothing.
-    problems = {
-        k: v for k, v in engine.stats.items() if v and (k in _PROBLEM_STATS or k.startswith("status_"))
-    }
+    problems = crawl_problems(engine.stats)
     if problems:
         log.warning("Source %s had problems: %s", source, problems)
     return [dict(r) for r in items]

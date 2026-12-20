@@ -14,7 +14,7 @@ BOILERPLATE_TAGS = frozenset({"nav", "aside"})
 PAGE_LEVEL_ONLY_TAGS = frozenset({"header", "footer"})
 SECTIONING_TAGS = frozenset({"article", "section", "main"})
 #: Words in a class or id that usually mark boilerplate
-BOILETPLATE_WORDS = frozenset(
+BOILERPLATE_WORDS = frozenset(
     {"cookie", "cookies", "banner", "newsletter", "sidebar", "advert", "advertisement"}
     | {"popup", "modal", "breadcrumb", "breadcrumbs"}
 )
@@ -24,19 +24,21 @@ _WORDS = re.compile(r"[a-z0-9]+")
 
 _MAIN_QUERIES = ("main", "article", "[role=main]", "#content", ".content")
 
+
 def _is_boilerplate(el: HtmlElement) -> bool:
-    """Wether a class or the id of ``el`` names it as boilerplate"""
+    """Whether a class or the id of ``el`` names it as boilerplate."""
     for name in f"{el.get('class', '')} {el.get('id', '')}".lower().split():
         words = set(_WORDS.findall(name))
-        if words & BOILETPLATE_WORDS and not words & _LAYOUT_WORDS:
+        if words & BOILERPLATE_WORDS and not words & _LAYOUT_WORDS:
             return True
     return False
+
 
 def main_content(root: HtmlElement) -> HtmlElement:
     """The element that most likely holds the page's real content."""
     for query in _MAIN_QUERIES:
         hits = root.cssselect(query)
-        if len(hits) == 1: # several articles are a listing: keep them
+        if len(hits) == 1:  # several articles are a listing: keep them
             return hits[0]
     body = root.find(".//body")
     return body if body is not None else root
@@ -119,6 +121,10 @@ def _render_list(el: HtmlElement, tag: str, base: str, list_depth: int) -> str:
         for child in li:
             if getattr(child, "tag", None) in ("ul", "ol"):
                 nested.append(_render(child, base, list_depth + 1).strip("\n"))
+            elif getattr(child, "tag", None) == "pre":  # its line breaks matter
+                indent = "  " * list_depth + " " * (len(bullet) + 1)
+                block = _render(child, base).strip("\n")
+                nested.append("\n".join(indent + line for line in block.split("\n")))
             elif isinstance(child.tag, str):
                 inline.append(_render(child, base, list_depth))
             inline.append(child.tail or "")
@@ -127,11 +133,11 @@ def _render_list(el: HtmlElement, tag: str, base: str, list_depth: int) -> str:
     return "\n\n" + "\n".join(lines) + "\n\n"
 
 
-def _render_table(el: HtmlElement) -> str:
+def _render_table(el: HtmlElement, base: str) -> str:
     # A "|" inside a cell would end the cell early.
     rows = [
         [
-            " ".join(c.text_content().split()).replace("|", "\\|")
+            " ".join(_inner(c, base, 0).split()).replace("|", "\\|")
             for c in tr
             if getattr(c, "tag", "") in ("td", "th")
         ]
@@ -184,7 +190,7 @@ def _render(el: HtmlElement, base: str, list_depth: int = 0) -> str:
     if tag in {"ul", "ol"}:
         return _render_list(el, tag, base, list_depth)
     if tag == "table":
-        return _render_table(el)
+        return _render_table(el, base)
     if tag == "blockquote":
         body = _inner(el, base, list_depth).strip()
         # Strip each line: indentation from the HTML source would make "> " + 4 spaces a code block.

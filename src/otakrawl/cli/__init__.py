@@ -12,11 +12,19 @@ Commands:
 Options such as -o may come before or after the command.
 
 Exit codes: 0 success, 1 nothing found or the fetch (or writing the output) failed, 2 bad arguments,
-130 interrupted.
+3 partial results (some pages failed), 130 interrupted.
 """
 
 from .app import main
-from .commands import EXIT_EMPTY, EXIT_INTERRUPTED, EXIT_OK, EXIT_USAGE
+from .commands import EXIT_EMPTY, EXIT_INTERRUPTED, EXIT_OK, EXIT_PARTIAL, EXIT_USAGE
 from .parser import build_parser
 
-__all__ = ["EXIT_EMPTY", "EXIT_INTERRUPTED", "EXIT_OK", "EXIT_USAGE", "build_parser", "main"]
+__all__ = [
+    "EXIT_EMPTY",
+    "EXIT_INTERRUPTED",
+    "EXIT_OK",
+    "EXIT_PARTIAL",
+    "EXIT_USAGE",
+    "build_parser",
+    "main",
+]

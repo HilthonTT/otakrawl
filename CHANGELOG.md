@@ -8,6 +8,15 @@ All notable changes to otakrawl are listed here. The format follows
 
 ### Fixed
 
+- `to_markdown()` matches boilerplate words whole, so a `has-sidebar` wrapper or a `multimodal` class
+  no longer loses its content. It keeps every `<article>` of a listing instead of the first, links in
+  table cells, and the line breaks of code blocks in list items.
+- `HttpCacheMiddleware` keeps the site's `Content-Signal` with each page, so `MediaPageSpider` also
+  honours `ai-input=no` on cached pages. Entries saved before this are fetched again.
+- Command line: `anime season`, `anime airing`, `anime list` and `manga chapters` say on stderr when
+  some pages failed, and exit with the new code `3` (partial results) instead of `0`. The results that
+  did arrive are still written.
+- `map_site` resolves the start page's links against its `<base href>`.
 - Command line: `-v`, `-o`, `--cache` and `--stats` are accepted after the command as well as before
   it. An `-o` path in a missing folder is refused before the crawl instead of failing after it, `map`
   refuses `--cache` and `--stats` instead of ignoring them, and `map` and `markdown` assume `https://`

@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ..exceptions import OtakrawlError
-from .commands import EXIT_EMPTY, EXIT_INTERRUPTED, EXIT_OK, EXIT_USAGE, Outcome
+from .commands import EXIT_EMPTY, EXIT_INTERRUPTED, EXIT_OK, EXIT_PARTIAL, EXIT_USAGE, Outcome
 from .parser import PROG, build_parser
 
 
@@ -64,7 +64,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if outcome.error:
         print(f"{PROG}: error: {outcome.error}", file=sys.stderr)
     # A failed command leaves an existing --output file as it was.
-    if outcome.code == EXIT_OK:
+    if outcome.code in (EXIT_OK, EXIT_PARTIAL):
         try:
             _write(outcome.text, args.output)
         except OSError as exc:

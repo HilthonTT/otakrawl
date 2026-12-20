@@ -5,7 +5,7 @@ import logging
 import zlib
 from fnmatch import fnmatchcase
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 import httpx
 from lxml import etree
@@ -13,7 +13,7 @@ from lxml import etree
 from .core.models import canonicalize_url
 from .downloader.middlewares import DEFAULT_USER_AGENT, RobotsTxtMiddleware
 from .downloader.robotstxt import RobotRules, read_capped, read_robots_txt
-from .parsing.document import parse_html
+from .parsing.document import document_base, join_url, parse_html
 
 log = logging.getLogger(__name__)
 
@@ -230,13 +230,10 @@ async def _page_links(client: httpx.AsyncClient, url: str) -> list[str]:
         text = body.decode(encoding, errors="replace")
     except LookupError:
         text = body.decode("utf-8", errors="replace")
-    links = []
-    for href in parse_html(text).xpath("//a/@href"):
-        try:
-            links.append(urljoin(final, str(href).strip()).split("#")[0])
-        except ValueError:  # a malformed link
-            continue
-    return links
+    root = parse_html(text)
+    base = document_base(root, final)
+    urls = (join_url(base, str(href).strip()) for href in root.xpath("//a/@href"))
+    return [u.split("#")[0] for u in urls if u is not None]  # None: a malformed link
 
 
 async def map_site(

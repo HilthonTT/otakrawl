@@ -124,7 +124,7 @@ class HttpCacheMiddleware(BaseMiddleware):
             return None
         path = self._paths[id(request)] = self.path_for(request)
         entry = await asyncio.to_thread(self._read, path)
-        if entry is None:
+        if entry is None or "content_signal" not in entry:  # saved before signals were kept
             return None
         try:
             body = base64.b64decode(entry["body"])
@@ -139,6 +139,8 @@ class HttpCacheMiddleware(BaseMiddleware):
             return None  # an entry from an older or damaged cache: fetch again
         self._paths.pop(id(request), None)  # a hit is not stored again
         request.meta["cached"] = True
+        if entry["content_signal"]:  # robots.txt is not read on a hit: what it said still holds
+            request.meta["content_signal"] = entry["content_signal"]
         return response
 
     async def process_response(self, request: Request, response: Response) -> Response | Request:
@@ -152,6 +154,7 @@ class HttpCacheMiddleware(BaseMiddleware):
             "status": response.status,
             "headers": response.headers,
             "body": base64.b64encode(response.body).decode("ascii"),
+            "content_signal": request.meta.get("content_signal"),
         }
         path = path or self.path_for(request)
         try:

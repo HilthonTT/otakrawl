@@ -281,3 +281,25 @@ def test_stats_go_to_stderr(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     _, out, err = run_cli(capsys, "--stats", "anime", "airing")
     stats = json.loads(err.splitlines()[0])
     assert stats["pages"] == 1 and out == ""
+
+
+def test_a_failed_page_gives_partial_results(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    def reply(request: Request) -> Any:
+        if json.loads(request.body or b"")["variables"]["page"] > 1:
+            return json_reply({}, status=500)
+        media = [{"id": 1, "type": "ANIME", "title": {"romaji": "X"}}]
+        return json_reply({"data": {"Page": {"pageInfo": {"hasNextPage": True}, "media": media}}})
+
+    use_fetcher(monkeypatch, FakeFetcher(reply))
+    command = ["anime", "season", "fall", "2023", "--pages", "3"]
+    code, out, err = run_cli(capsys, *command)
+    assert code == cli.EXIT_PARTIAL
+    assert json.loads(out)["title"] == "X"
+    assert "results are incomplete (status_500: 1)" in err
+
+    target = tmp_path / "out.jsonl"
+    code, _, _ = run_cli(capsys, *command, "-o", str(target))
+    assert code == cli.EXIT_PARTIAL
+    assert json.loads(target.read_text("utf-8"))["title"] == "X"

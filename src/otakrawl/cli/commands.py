@@ -17,9 +17,10 @@ from ..core.spider import Spider
 from ..mapper import map_site
 from ..parsing.markdown import to_markdown
 from ..sources.anime.spiders import AniListSpider, lookup
+from ..sources.anime.spiders.search import crawl_problems
 from ..sources.anime.tracking import AiringScheduleSpider, AniListUserListSpider, MangaDexChapterSpider
 
-EXIT_OK, EXIT_EMPTY, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
+EXIT_OK, EXIT_EMPTY, EXIT_USAGE, EXIT_PARTIAL, EXIT_INTERRUPTED = 0, 1, 2, 3, 130
 
 
 @dataclass
@@ -116,6 +117,10 @@ def _crawl(args: argparse.Namespace, spider: Spider, nothing: str, hint_404: str
     items = asyncio.run(engine.run())
     _print_stats(args, engine)
     if items:
+        problems = crawl_problems(engine.stats)
+        if problems:
+            counts = ", ".join(f"{k}: {v}" for k, v in sorted(problems.items()))
+            return Outcome(_jsonl(items), f"results are incomplete ({counts})", EXIT_PARTIAL)
         return Outcome(_jsonl(items))
     reason = _why_empty(engine.stats)
     if hint_404 and engine.stats["status_404"]:

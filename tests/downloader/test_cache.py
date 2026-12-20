@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -120,3 +121,31 @@ def test_expired_cache_entries_are_deleted(tmp_path: Any) -> None:
     )
     assert asyncio.run(cache.process_request(request)) is None
     assert not path.exists()
+
+
+def test_http_cache_keeps_the_content_signal(tmp_path: Path) -> None:
+    from otakrawl.downloader import BaseMiddleware
+
+    class Signal(BaseMiddleware):  # what RobotsTxtMiddleware does
+        async def process_request(self, request: Request) -> None:
+            request.meta["content_signal"] = {"ai-input": "no"}
+
+    class Seen(Pages):
+        def parse(self, response: Any) -> Any:
+            yield {"signal": response.request.meta.get("content_signal")}
+
+    for _ in range(2):
+        items, engine = run_spider(Seen(), FakeFetcher(any_page), cache_dir=tmp_path, middlewares=[Signal()])
+        assert items == [{"signal": {"ai-input": "no"}}]
+    assert engine.stats["cached"] == 1
+
+
+def test_http_cache_refetches_entries_saved_without_a_signal(tmp_path: Path) -> None:
+    run_spider(Pages(), FakeFetcher(any_page), cache_dir=tmp_path)
+    for path in tmp_path.rglob("*.json"):
+        entry = json.loads(path.read_text("utf-8"))
+        del entry["content_signal"]
+        path.write_text(json.dumps(entry), "utf-8")
+    again = FakeFetcher(any_page)
+    run_spider(Pages(), again, cache_dir=tmp_path)
+    assert len(again.requests) == 6
