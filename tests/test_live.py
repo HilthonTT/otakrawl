@@ -20,6 +20,11 @@ def test_lookup_finds_frieren_on_anilist() -> None:
     assert any(r["ids"].get("anilist") == 154587 for r in records)
 
 
+def test_lookup_finds_frieren_on_jikan() -> None:
+    records = asyncio.run(lookup("Sousou no Frieren", sources=["jikan"]))
+    assert any(r["ids"].get("mal") == 52991 for r in records)
+
+
 def test_airing_schedule_is_not_empty() -> None:
     items = asyncio.run(Engine(AiringScheduleSpider(days=2, pages=1)).run())
     assert items and items[0]["airing_at"] and items[0]["media"]["title"]
