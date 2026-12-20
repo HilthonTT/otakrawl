@@ -220,8 +220,8 @@ def test_max_steps() -> None:
 
 
 def test_history_is_cached_and_the_budget_ends_the_run() -> None:
-    client = FakeClient(*([call("scroll", direction="down")] for _ in range(5)))
-    agent = BrowserAgent(client=client, token_budget=200)  # type: ignore[arg-type]
+    client: Any = FakeClient(*([call("scroll", direction="down")] for _ in range(5)))
+    agent = BrowserAgent(client=client, token_budget=200)
     agent.page = FakePage()
     result = asyncio.run(agent._loop("find it"))
     assert result == {"answer": "Stopped: token_budget used up", "success": False, "steps": 2}
@@ -278,7 +278,8 @@ def test_the_guard_cancels_refused_navigations_only() -> None:
     ]
 
     async def go() -> list[str]:
-        agent = BrowserAgent(client=FakeClient())  # type: ignore[arg-type]
+        client: Any = FakeClient()
+        agent = BrowserAgent(client=client)
         for route in routes:
             await agent._guard(route)
         return agent._refused
