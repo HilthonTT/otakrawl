@@ -9,6 +9,10 @@ class ExtractionError(OtakrawlError):
     """Structured data could not be extracted from a page."""
 
 
+class TokenBudgetExceeded(ExtractionError):
+    """An ``AIExtractor`` has used up its ``token_budget``: no request was sent."""
+
+
 class SourceError(OtakrawlError):
     """A data source (API) answered with an error or with something that is not JSON."""
 

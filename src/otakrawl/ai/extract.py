@@ -4,8 +4,9 @@ import copy
 import json
 from typing import TYPE_CHECKING, Any, Literal
 
-from ..exceptions import ExtractionError
+from ..exceptions import ExtractionError, TokenBudgetExceeded
 from ..parsing.markdown import to_markdown
+from .usage import TokenUsage, check_budget
 
 if TYPE_CHECKING:
     from anthropic import AsyncAnthropic
@@ -87,6 +88,12 @@ class AIExtractor:
         max_tokens: Longest reply per chunk of a page; a longer one raises
             :class:`~otakrawl.exceptions.ExtractionError`. Raise it for pages that
             list many records, up to what the model allows.
+        token_budget: Tokens this extractor may use in all, cache reads aside (``None`` =
+            no limit). Once they are spent, it raises
+            :class:`~otakrawl.exceptions.TokenBudgetExceeded` instead of sending a request.
+            Requests already under way finish, so the total can end somewhat above it.
+
+    :attr:`usage` counts the tokens used so far.
     """
 
     def __init__(
@@ -95,6 +102,7 @@ class AIExtractor:
         model: str = DEFAULT_MODEL,
         effort: Effort = "medium",
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        token_budget: int | None = None,
     ) -> None:
         if max_tokens < 1:
             raise ValueError(f"max_tokens must be at least 1, got {max_tokens}")
@@ -108,10 +116,16 @@ class AIExtractor:
         self.model = model
         self.effort = effort
         self.max_tokens = max_tokens
+        self.token_budget = check_budget(token_budget)
+        self.usage = TokenUsage()
 
     async def _extract_chunk(
         self, markdown: str, schema: dict[str, Any], prompt: str, url: str
     ) -> dict[str, Any]:
+        if self.token_budget is not None and self.usage.spent >= self.token_budget:
+            raise TokenBudgetExceeded(
+                f"Not extracting from {url}: {self.usage.spent} of {self.token_budget} budgeted tokens used"
+            )
         # Streamed: the SDK refuses a plain request whose max_tokens could take over 10 minutes.
         async with self.client.beta.messages.stream(
             model=self.model,
@@ -128,6 +142,7 @@ class AIExtractor:
             ],
         ) as stream:
             response = await stream.get_final_message()
+        self.usage.add(response.usage)
         if response.stop_reason == "refusal":
             raise ExtractionError(f"Model declined to extract from {url}")
         if response.stop_reason == "max_tokens":

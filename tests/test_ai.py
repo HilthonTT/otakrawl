@@ -12,7 +12,8 @@ from typing import Any
 import pytest
 
 from otakrawl.ai.extract import AIExtractor, chunk, strictify
-from otakrawl.exceptions import ExtractionError
+from otakrawl.ai.usage import TokenUsage
+from otakrawl.exceptions import ExtractionError, TokenBudgetExceeded
 
 SCHEMA = {
     "type": "object",
@@ -38,6 +39,11 @@ def test_chunk_keeps_every_character() -> None:
     assert "".join(parts).replace("\n", "") == text.replace("\n", "")
 
 
+USAGE = SimpleNamespace(
+    input_tokens=100, output_tokens=10, cache_creation_input_tokens=5, cache_read_input_tokens=1000
+)
+
+
 class FakeMessages:
     def __init__(self, reply: Any) -> None:
         self.reply = reply
@@ -55,7 +61,7 @@ class FakeMessages:
 
 def _client(stop_reason: str, *texts: str) -> tuple[Any, FakeMessages]:
     content = [SimpleNamespace(type="text", text=t) for t in texts]
-    messages = FakeMessages(SimpleNamespace(stop_reason=stop_reason, content=content))
+    messages = FakeMessages(SimpleNamespace(stop_reason=stop_reason, content=content, usage=USAGE))
     return SimpleNamespace(beta=SimpleNamespace(messages=messages)), messages
 
 
@@ -87,3 +93,22 @@ def test_max_tokens_is_sent_and_named_when_the_reply_is_cut() -> None:
     assert messages.calls[0]["max_tokens"] == 50_000
     with pytest.raises(ValueError, match="max_tokens"):
         AIExtractor(client=client, max_tokens=0)
+
+
+def test_usage_is_counted_and_the_budget_stops_further_requests() -> None:
+    client, messages = _client("end_turn", "{}")
+    ai = AIExtractor(client=client, token_budget=200)
+    for _ in range(2):  # 115 tokens each, cache reads aside: the second starts under the budget
+        asyncio.run(ai.extract("<p>x</p>", SCHEMA))
+    assert ai.usage == TokenUsage(2, 200, 20, 10, 2000)
+    with pytest.raises(TokenBudgetExceeded, match="230 of 200"):
+        asyncio.run(ai.extract("<p>x</p>", SCHEMA, url="https://x.example"))
+    assert len(messages.calls) == 2
+    with pytest.raises(ValueError, match="token_budget"):
+        AIExtractor(client=client, token_budget=0)
+
+
+def test_usage_counts_the_model_that_declined_too() -> None:
+    usage = TokenUsage()
+    usage.add(SimpleNamespace(iterations=[USAGE, USAGE], input_tokens=100, output_tokens=10))
+    assert (usage.requests, usage.input_tokens, usage.output_tokens) == (1, 200, 20)

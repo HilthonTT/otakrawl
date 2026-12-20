@@ -77,6 +77,11 @@ def say(text: str) -> SimpleNamespace:
     return SimpleNamespace(type="text", text=text)
 
 
+USAGE = SimpleNamespace(
+    input_tokens=100, output_tokens=10, cache_creation_input_tokens=5, cache_read_input_tokens=1000
+)
+
+
 class FakeClient:
     """Plays the given turns; a turn is its content blocks, or a stop reason."""
 
@@ -89,8 +94,8 @@ class FakeClient:
         self.sent.append({**kwargs, "messages": list(kwargs["messages"])})
         turn = self.turns.pop(0)
         if isinstance(turn, str):
-            return SimpleNamespace(stop_reason=turn, content=[])
-        return SimpleNamespace(stop_reason="tool_use", content=turn)
+            return SimpleNamespace(stop_reason=turn, content=[], usage=USAGE)
+        return SimpleNamespace(stop_reason="tool_use", content=turn, usage=USAGE)
 
 
 def drive(client: Any, page: FakePage | None = None, **options: Any) -> tuple[dict[str, Any], FakePage]:
@@ -191,3 +196,13 @@ def test_max_steps() -> None:
     client = FakeClient(*([call("scroll", direction="down")] for _ in range(2)))
     result, _ = drive(client, max_steps=2)
     assert result == {"answer": "Stopped: max_steps reached", "success": False, "steps": 2}
+
+
+def test_history_is_cached_and_the_budget_ends_the_run() -> None:
+    client = FakeClient(*([call("scroll", direction="down")] for _ in range(5)))
+    agent = BrowserAgent(client=client, token_budget=200)  # type: ignore[arg-type]
+    agent.page = FakePage()
+    result = asyncio.run(agent._loop("find it"))
+    assert result == {"answer": "Stopped: token_budget used up", "success": False, "steps": 2}
+    assert agent.usage.requests == 2 and agent.usage.spent == 230
+    assert all(c["cache_control"] == {"type": "ephemeral"} for c in client.sent)

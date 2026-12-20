@@ -103,6 +103,8 @@ All notable changes to otakrawl are listed here. The format follows
 
 ### Added
 
+- `AIExtractor` and `BrowserAgent` count the tokens they use in `usage`, and stop once a
+  `token_budget` is spent: the extractor raises `TokenBudgetExceeded`, the agent ends its run.
 - `BrowserFetcher(selector_timeout_ms=15_000)`: the wait for `wait_selector`, which was fixed.
 - `FetcherRouter(max_failed_escalations=3)`: an origin where that many escalations in a row did
   not help (the browser failed or was blocked too) is no longer sent to the browser, so a site
@@ -179,6 +181,7 @@ All notable changes to otakrawl are listed here. The format follows
 
 ### Changed
 
+- `BrowserAgent` uses prompt caching, so the history it sends again at each step costs a fraction.
 - **A robots.txt that fails for a passing reason (a `5xx`, a `429`, a network error) no longer
   blocks its site at once:** the site's requests are held back (workers serve other sites
   meanwhile) while robots.txt is asked for again after 5, 10 and 20 seconds, so they can wait

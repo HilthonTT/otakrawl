@@ -28,6 +28,7 @@ from .exceptions import (
     ResponseSkipped,
     SelectorNotFound,
     SourceError,
+    TokenBudgetExceeded,
     TransientFetchError,
 )
 from .mapper import map_site
@@ -66,6 +67,7 @@ __all__ = [
     "SelectorNotFound",
     "SourceError",
     "Spider",
+    "TokenBudgetExceeded",
     "TransientFetchError",
     "__version__",
     "crawl",

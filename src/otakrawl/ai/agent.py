@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from ..parsing.markdown import to_markdown
 from .extract import DEFAULT_MODEL, FALLBACK_BETA
+from .usage import TokenUsage, check_budget
 
 if TYPE_CHECKING:
     from anthropic import AsyncAnthropic
@@ -105,6 +106,12 @@ class BrowserAgent:
         max_steps: Hard stop on model turns.
         headless: Hide the browser window.
         use_vision: Also send a screenshot each step (more tokens).
+        token_budget: Tokens one run may use, cache reads aside (``None`` = no limit). Once
+            they are spent, the run stops with ``success`` false. It is checked before
+            each step, so a run can end somewhat above it.
+
+    Each step sends the whole history again, so it is cached: earlier steps are read back
+    at a fraction of the price. :attr:`usage` counts the tokens of the latest run.
     """
 
     def __init__(
@@ -114,6 +121,7 @@ class BrowserAgent:
         max_steps: int = 25,
         headless: bool = True,
         use_vision: bool = False,
+        token_budget: int | None = None,
     ) -> None:
         if client is None:
             try:
@@ -126,6 +134,8 @@ class BrowserAgent:
         self.max_steps = max_steps
         self.headless = headless
         self.use_vision = use_vision
+        self.token_budget = check_budget(token_budget)
+        self.usage = TokenUsage()
         self.page: Any = None
 
     async def observe(self) -> list[BetaContentBlockParam]:
@@ -220,7 +230,10 @@ class BrowserAgent:
     async def _loop(self, task: str) -> dict[str, Any]:
         intro: list[BetaContentBlockParam] = [{"type": "text", "text": f"Task: {task}"}]
         messages: list[BetaMessageParam] = [{"role": "user", "content": intro + await self.observe()}]
+        self.usage = TokenUsage()
         for step in range(1, self.max_steps + 1):
+            if self.token_budget is not None and self.usage.spent >= self.token_budget:
+                return {"answer": "Stopped: token_budget used up", "success": False, "steps": step - 1}
             response = await self.client.beta.messages.create(
                 model=self.model,
                 max_tokens=16000,
@@ -229,8 +242,13 @@ class BrowserAgent:
                 betas=[FALLBACK_BETA],
                 fallbacks="default",
                 output_config={"effort": "medium"},
+                # Caches up to the last message; the next step reads it back.
+                cache_control={"type": "ephemeral"},
                 messages=messages,
             )
+            self.usage.add(response.usage)
+            # The history is only ever appended to: changing an earlier message (to drop an
+            # old screenshot, say) would miss the cache and invalidate the thinking after it.
             # The full assistant content (thinking + tool_use) goes back unchanged.
             messages.append({"role": "assistant", "content": response.content})
             if response.stop_reason in ("refusal", "max_tokens"):
