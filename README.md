@@ -111,6 +111,7 @@ The full guide and API reference are at **https://hilthontt.github.io/otakrawl/*
 - [Spiders and crawls](https://hilthontt.github.io/otakrawl/crawling/)
 - [Downloader](https://hilthontt.github.io/otakrawl/downloader/)
 - [Item pipelines](https://hilthontt.github.io/otakrawl/pipelines/)
+- [Extraction with Claude](https://hilthontt.github.io/otakrawl/ai/)
 - [Crawl politely](https://hilthontt.github.io/otakrawl/politeness/)
 - [API reference](https://hilthontt.github.io/otakrawl/api/)
 

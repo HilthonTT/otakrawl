@@ -44,6 +44,7 @@ nav:
       - Spiders and crawls: crawling.md
       - Downloader: downloader.md
       - Item pipelines: pipelines.md
+      - Extraction with Claude: ai.md
       - Crawl politely: politeness.md
   - API reference: api.md
   - Development: development.md
