@@ -13,7 +13,8 @@ import pytest
 
 from otakrawl.ai.extract import AIExtractor, chunk, strictify
 from otakrawl.ai.usage import TokenUsage
-from otakrawl.exceptions import ExtractionError, TokenBudgetExceeded
+from otakrawl.core import Request, Response
+from otakrawl.exceptions import AIInputDisallowed, ExtractionError, TokenBudgetExceeded
 
 SCHEMA = {
     "type": "object",
@@ -112,3 +113,12 @@ def test_usage_counts_the_model_that_declined_too() -> None:
     usage = TokenUsage()
     usage.add(SimpleNamespace(iterations=[USAGE, USAGE], input_tokens=100, output_tokens=10))
     assert (usage.requests, usage.input_tokens, usage.output_tokens) == (1, 200, 20)
+
+
+def test_pages_that_refuse_ai_input_are_not_sent() -> None:
+    client, messages = _client("end_turn", "{}")
+    request = Request("https://x.example/", meta={"content_signal": {"ai-input": "no"}})
+    response = Response(request.url, 200, {}, b"<p>x</p>", request)
+    with pytest.raises(AIInputDisallowed, match=r"x\.example"):
+        asyncio.run(AIExtractor(client=client).extract_response(response, SCHEMA))
+    assert messages.calls == []

@@ -9,6 +9,10 @@ class ExtractionError(OtakrawlError):
     """Structured data could not be extracted from a page."""
 
 
+class AIInputDisallowed(ExtractionError):
+    """The site's robots.txt asks that AI not read its pages (``Content-Signal: ai-input=no``)."""
+
+
 class TokenBudgetExceeded(ExtractionError):
     """An ``AIExtractor`` has used up its ``token_budget``: no request was sent."""
 

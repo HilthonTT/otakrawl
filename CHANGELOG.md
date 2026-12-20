@@ -103,6 +103,7 @@ All notable changes to otakrawl are listed here. The format follows
 
 ### Added
 
+- `BrowserAgent(allowed_domains=[...])` limits the sites the agent may open pages of.
 - `AIExtractor` and `BrowserAgent` count the tokens they use in `usage`, and stop once a
   `token_budget` is spent: the extractor raises `TokenBudgetExceeded`, the agent ends its run.
 - `BrowserFetcher(selector_timeout_ms=15_000)`: the wait for `wait_selector`, which was fixed.
@@ -181,6 +182,11 @@ All notable changes to otakrawl are listed here. The format follows
 
 ### Changed
 
+- **`BrowserAgent` obeys robots.txt** and `Content-Signal: ai-input=no`, however a page is opened (by the
+  model, a click, a script or a redirect); pass `obey_robots=False` for the old behaviour. Page content is
+  sent inside tool results and marked as untrusted, against prompt injection.
+- `AIExtractor.extract_response()` raises `AIInputDisallowed` for a page whose site sets `ai-input=no`;
+  before, only `MediaPageSpider` checked it.
 - `BrowserAgent` uses prompt caching, so the history it sends again at each step costs a fraction.
 - **A robots.txt that fails for a passing reason (a `5xx`, a `429`, a network error) no longer
   blocks its site at once:** the site's requests are held back (workers serve other sites

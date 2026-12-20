@@ -23,6 +23,7 @@ from .downloader import (
     RobotsTxtMiddleware,
 )
 from .exceptions import (
+    AIInputDisallowed,
     ExtractionError,
     OtakrawlError,
     ResponseSkipped,
@@ -39,6 +40,7 @@ from .pipelines import CleanTextPipeline, DedupePipeline, JsonLinesPipeline, Pip
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __all__ = [
+    "AIInputDisallowed",
     "AdaptiveStore",
     "AutoThrottleMiddleware",
     "BaseMiddleware",
