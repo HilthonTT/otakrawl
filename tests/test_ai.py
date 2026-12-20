@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import Any
 
@@ -41,9 +43,14 @@ class FakeMessages:
         self.reply = reply
         self.calls: list[dict[str, Any]] = []
 
-    async def create(self, **kwargs: Any) -> Any:
+    @asynccontextmanager
+    async def stream(self, **kwargs: Any) -> AsyncIterator[Any]:
         self.calls.append(kwargs)
-        return self.reply
+
+        async def get_final_message() -> Any:
+            return self.reply
+
+        yield SimpleNamespace(get_final_message=get_final_message)
 
 
 def _client(stop_reason: str, *texts: str) -> tuple[Any, FakeMessages]:
@@ -71,3 +78,12 @@ def test_extract_failures_raise_extraction_error(stop_reason: str, texts: tuple[
     client, _ = _client(stop_reason, *texts)
     with pytest.raises(ExtractionError):
         asyncio.run(AIExtractor(client=client).extract("<p>x</p>", SCHEMA))
+
+
+def test_max_tokens_is_sent_and_named_when_the_reply_is_cut() -> None:
+    client, messages = _client("max_tokens", '{"title": "Fri')
+    with pytest.raises(ExtractionError, match="at 50000 tokens"):
+        asyncio.run(AIExtractor(client=client, max_tokens=50_000).extract("<p>x</p>", SCHEMA))
+    assert messages.calls[0]["max_tokens"] == 50_000
+    with pytest.raises(ValueError, match="max_tokens"):
+        AIExtractor(client=client, max_tokens=0)

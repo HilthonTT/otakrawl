@@ -16,6 +16,8 @@ DEFAULT_MODEL = "claude-opus-5-5"
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 #: Roughly 4 characters per token: ~100k tokens per chunk.
 MAX_CHARS_PER_CHUNK = 400_000
+#: Default cap on one reply, in tokens.
+DEFAULT_MAX_TOKENS = 16_000
 #: Opt-in server-side refusal fallbacks; remove both to disable.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
@@ -82,6 +84,9 @@ class AIExtractor:
         client: An ``AsyncAnthropic`` client; created from the environment if omitted.
         model: Claude model id.
         effort: ``"low"`` | ``"medium"`` | ``"high"`` | ... trades thoroughness for cost.
+        max_tokens: Longest reply per chunk of a page; a longer one raises
+            :class:`~otakrawl.exceptions.ExtractionError`. Raise it for pages that
+            list many records, up to what the model allows.
     """
 
     def __init__(
@@ -89,7 +94,10 @@ class AIExtractor:
         client: AsyncAnthropic | None = None,
         model: str = DEFAULT_MODEL,
         effort: Effort = "medium",
+        max_tokens: int = DEFAULT_MAX_TOKENS,
     ) -> None:
+        if max_tokens < 1:
+            raise ValueError(f"max_tokens must be at least 1, got {max_tokens}")
         if client is None:
             try:
                 from anthropic import AsyncAnthropic
@@ -99,13 +107,15 @@ class AIExtractor:
         self.client = client
         self.model = model
         self.effort = effort
+        self.max_tokens = max_tokens
 
     async def _extract_chunk(
         self, markdown: str, schema: dict[str, Any], prompt: str, url: str
     ) -> dict[str, Any]:
-        response = await self.client.beta.messages.create(
+        # Streamed: the SDK refuses a plain request whose max_tokens could take over 10 minutes.
+        async with self.client.beta.messages.stream(
             model=self.model,
-            max_tokens=16000,
+            max_tokens=self.max_tokens,
             betas=[FALLBACK_BETA],
             fallbacks="default",
             output_config={
@@ -116,11 +126,15 @@ class AIExtractor:
             messages=[
                 {"role": "user", "content": f"{prompt}\n\nSource URL: {url}\n\n<page>\n{markdown}\n</page>"}
             ],
-        )
+        ) as stream:
+            response = await stream.get_final_message()
         if response.stop_reason == "refusal":
             raise ExtractionError(f"Model declined to extract from {url}")
         if response.stop_reason == "max_tokens":
-            raise ExtractionError(f"Reply truncated for {url}; raise max_tokens or narrow the schema")
+            raise ExtractionError(
+                f"Reply truncated for {url} at {self.max_tokens} tokens; "
+                "pass AIExtractor a higher max_tokens or narrow the schema"
+            )
         # Take the last text block: after a server-side fallback, earlier blocks may
         # hold partial output from the model that declined.
         text = next((b.text for b in reversed(response.content) if b.type == "text"), None)
