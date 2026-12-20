@@ -13,17 +13,30 @@ BOILERPLATE_TAGS = frozenset({"nav", "aside"})
 #: Boilerplate only at page level: inside an article, <header> holds the article title.
 PAGE_LEVEL_ONLY_TAGS = frozenset({"header", "footer"})
 SECTIONING_TAGS = frozenset({"article", "section", "main"})
-#: class/id fragments that usually mark boilerplate.
-BOILERPLATE_HINTS = ("cookie", "banner", "newsletter", "sidebar", "advert", "popup", "modal", "breadcrumb")
+#: Words in a class or id that usually mark boilerplate
+BOILETPLATE_WORDS = frozenset(
+    {"cookie", "cookies", "banner", "newsletter", "sidebar", "advert", "advertisement"}
+    | {"popup", "modal", "breadcrumb", "breadcrumbs"}
+)
+#: Words that make a name describe the layout: "has-sidebar" is not a sidebar
+_LAYOUT_WORDS = frozenset({"has", "with", "no"})
+_WORDS = re.compile(r"[a-z0-9]+")
 
 _MAIN_QUERIES = ("main", "article", "[role=main]", "#content", ".content")
 
+def _is_boilerplate(el: HtmlElement) -> bool:
+    """Wether a class or the id of ``el`` names it as boilerplate"""
+    for name in f"{el.get('class', '')} {el.get('id', '')}".lower().split():
+        words = set(_WORDS.findall(name))
+        if words & BOILETPLATE_WORDS and not words & _LAYOUT_WORDS:
+            return True
+    return False
 
 def main_content(root: HtmlElement) -> HtmlElement:
     """The element that most likely holds the page's real content."""
     for query in _MAIN_QUERIES:
         hits = root.cssselect(query)
-        if hits:
+        if len(hits) == 1: # several articles are a listing: keep them
             return hits[0]
     body = root.find(".//body")
     return body if body is not None else root
@@ -36,7 +49,6 @@ def clean(root: HtmlElement, only_main: bool = True) -> None:
             if el.getparent() is not None:
                 el.drop_tree()
             continue
-        marker = f"{el.get('class', '')} {el.get('id', '')}".lower()
         drop = (
             el.tag in DROP_TAGS
             or (only_main and el.tag in BOILERPLATE_TAGS)
@@ -45,7 +57,7 @@ def clean(root: HtmlElement, only_main: bool = True) -> None:
                 and el.tag in PAGE_LEVEL_ONLY_TAGS
                 and not any(a.tag in SECTIONING_TAGS for a in el.iterancestors())
             )
-            or (only_main and any(h in marker for h in BOILERPLATE_HINTS))
+            or (only_main and _is_boilerplate(el))
         )
         # drop_tree keeps the tail text; never drop the content root itself.
         if drop and el is not root and el.getparent() is not None:
@@ -77,7 +89,7 @@ def _tidy(md: str) -> str:
     """
     out, in_fence = [], False
     for line in md.split("\n"):
-        if line.startswith("```"):
+        if line.lstrip().startswith("```"):
             in_fence = not in_fence
         elif not in_fence:
             line = line.rstrip() if _LIST_ITEM.match(line) else line.strip()
