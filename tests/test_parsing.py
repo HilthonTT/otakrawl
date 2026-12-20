@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from cssselect import ExpressionError
 
 from otakrawl.parsing import AdaptiveStore, Selector, parse_html, structured_data, to_markdown
 from otakrawl.parsing.adaptive import flush_dirty_stores, similarity
@@ -282,3 +283,84 @@ def test_markdown_keeps_links_in_tables() -> None:
 def test_markdown_keeps_line_breaks_of_code_in_lists() -> None:
     md = to_markdown("<ul><li>run<pre>a\n  b</pre></li></ul>")
     assert md == "- run\n  ```\n  a\n    b\n  ```\n"
+
+
+# --- selector values, text and chaining ------------------------------------------------------
+
+
+def test_xpath_returns_attributes_text_and_computed_values() -> None:
+    sel = Selector('<p>one <b>x</b> two</p><p>three</p><a href="/a">A</a><a href="/b">B</a><!-- note -->')
+    assert sel.xpath("//a/@href").getall() == ["/a", "/b"]
+    assert sel.xpath("//p/text()").getall() == ["one", "two", "three"]
+    assert sel.xpath("count(//p)").get() == "2"
+    assert sel.xpath("count(//p) > 5").get() == "false"
+    assert sel.xpath("string(//b)").get() == "x"
+    assert sel.xpath("//comment()").get() == "note"
+    assert sel.xpath("//a/@title").get() is None
+
+
+def test_css_text_and_attr_pseudo_elements() -> None:
+    sel = Selector('<h1>T</h1><p>one <b>x</b> two</p><a href="/a" data-id="7">A</a><a>B</a>')
+    assert sel.css("p::text").getall() == ["one", "two"]
+    assert sel.css("a::attr(href)").getall() == ["/a"]
+    assert sel.css("a::attr('data-ID')").get() == "7"
+    assert sel.css("a::attr(href), h1::text, b").getall() == ["T", "x", "/a"]  # page order
+    assert sel.css("a").css("::attr(href)").get() == "/a"
+
+
+@pytest.mark.parametrize("query", ["p::first-line", "p::nope(x)", "a::attr()", "a::attr(a b)"])
+def test_css_refuses_other_pseudo_elements(query: str) -> None:
+    with pytest.raises(ExpressionError, match="::"):
+        Selector("<p>x</p>").css(query)
+
+
+def test_a_value_has_no_attributes_or_children() -> None:
+    value = Selector('<a href=" /a  b ">A<b>c</b></a>', url="https://s.example").css("a::attr(href)")[0]
+    assert (value.text, value.html, value.attrib) == ("/a b", " /a  b ", {})
+    assert value.css("b") == value.xpath("//b") == value.find_similar() == value.links() == []
+    assert value.base_url == "https://s.example"
+    assert "/a b" in repr(value)
+
+
+def test_pseudo_elements_work_with_adaptive_selection(store: Path) -> None:
+    before = '<div><h2 class="title">Frieren</h2><a class="more" href="/1">More</a></div>'
+    Selector(before, url="https://s.example").css("a.more::attr(href)", auto_save=True)
+    after = '<div><h2 class="title">Frieren</h2><a class="next-v2" href="/2">More</a></div>'
+    sel = Selector(after, url="https://s.example")
+    assert sel.css("a.more::attr(href)").getall() == []
+    assert sel.css("a.more::attr(href)", adaptive=True).getall() == ["/2"]
+
+
+def test_auto_save_refuses_an_xpath_that_selects_no_element(store: Path) -> None:
+    sel = Selector('<a class="x" href="/a">A</a>', url="https://s.example")
+    with pytest.raises(ValueError, match="selects elements"):
+        sel.xpath("//a/@href", auto_save=True)
+    assert sel.xpath("//a", auto_save=True).get() == "A"
+    renamed = Selector('<a class="x" href="/a">A</a>', url="https://s.example")
+    assert renamed.xpath("//a[@id]", identifier="//a", adaptive=True).get() == "A"
+
+
+def test_text_separates_lines_and_blocks_but_not_inline_markup() -> None:
+    html = "<div><p>one<br>two</p><p>th<b>re</b>e</p><ul><li>a</li><li>b</li></ul></div>"
+    assert Selector(html).text == "one two three a b"
+    assert Selector("<table><tr><td>1</td><td>2</td></tr></table>").css("tr").get() == "1 2"
+
+
+def test_text_leaves_out_nested_code() -> None:
+    sel = Selector("<div>a<script>var s</script>b<style>.q{}</style><!-- c -->d</div>")
+    assert sel.text == "abd"
+    assert sel.css("script").get() == "var s"
+
+
+def test_html_leaves_out_the_text_after_the_element() -> None:
+    assert Selector("<p><b>x</b>tail</p>").css("b")[0].html == "<b>x</b>"
+
+
+def test_chained_queries_return_each_node_once() -> None:
+    sel = Selector('<div class="a"><div class="a"><p title="t">x</p><p title="t">x</p></div></div>')
+    outer = sel.css(".a")
+    assert len(outer) == 2
+    assert outer.css("p").getall() == outer.xpath(".//p").getall() == ["x", "x"]  # equal, not the same
+    assert outer.css("p::text").getall() == ["x", "x"]
+    assert outer.xpath(".//p/@title").getall() == ["t", "t"]
+    assert outer.xpath("count(.//p)").getall() == ["2", "2"]  # one per element

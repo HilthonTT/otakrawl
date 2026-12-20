@@ -8,6 +8,16 @@ All notable changes to otakrawl are listed here. The format follows
 
 ### Fixed
 
+- `Selector.xpath()` returns attributes, text nodes and computed values (`//a/@href`, `//p/text()`,
+  `count(//p)`) instead of dropping them or raising a `TypeError`. `auto_save=True` with a query that
+  selects no element but a value raises a `ValueError`.
+- `Selector.css()` supports Scrapy's `::text` and `::attr(name)`, also with `auto_save` and `adaptive`.
+- `Selector.text` (so `.get()` and `.getall()`) separates words at `<br>` and block elements
+  (`one<br>two` is `one two`, not `onetwo`) and leaves out scripts, styles and templates inside the
+  element.
+- `Selector.html` no longer includes the text that follows the element.
+- `SelectorList.css()` and `.xpath()` return a node once when nested elements of the list both
+  contain it.
 - `to_markdown()` matches boilerplate words whole, so a `has-sidebar` wrapper or a `multimodal` class
   no longer loses its content. It keeps every `<article>` of a listing instead of the first, links in
   table cells, and the line breaks of code blocks in list items.

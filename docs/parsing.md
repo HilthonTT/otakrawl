@@ -7,9 +7,22 @@ Everything lives in `otakrawl.parsing`.
 `Selector(html, url=...)` wraps an lxml tree. `.css(query)` and `.xpath(query)` return a
 `SelectorList` of `Selector`s. `.get(default=None)` gives the text of the first match and
 `.getall()` the text of each, whitespace collapsed. Each `Selector` has `.text`, `.attrib` (a dict
-of its attributes) and its own `.css()`/`.xpath()` for nested queries. `.links()` returns every
+of its attributes), `.html` and its own `.css()`/`.xpath()` for nested queries. `.links()` returns every
 link on the page as an absolute URL, resolved against the page's `<base href>` when it has one
 (`.base_url`).
+
+Queries can also select text and attributes:
+
+```python
+sel.css("a.next::attr(href)").get()      # an attribute, as in Scrapy
+sel.css("h1::text").getall()             # text directly inside, not in nested elements
+sel.xpath("//a/@href").getall()
+sel.xpath("count(//li)").get()           # "12"
+```
+
+In an element's `.text`, `<br>` and block elements separate words, and scripts and styles inside it
+are left out (`css("script").get()` still gives a script's code). Querying a `SelectorList` keeps a
+node once, even when several elements of the list contain it.
 
 **Adaptive selection.** Pass `auto_save=True` to store a fingerprint of the matched element
 (tag, attributes, text, position among its parents). Later, pass `adaptive=True`: if the query
