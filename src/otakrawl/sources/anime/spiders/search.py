@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from ....core.engine import Engine
@@ -36,14 +37,16 @@ def crawl_problems(stats: Mapping[str, int]) -> dict[str, int]:
     return {k: v for k, v in stats.items() if v and (k in _PROBLEM_STATS or k.startswith("status_"))}
 
 
-async def _run_source(source: str, engine: Engine) -> list[MediaRecord]:
-    items = await engine.run()
-    # The engine logs and counts failed pages instead of raising: report them per source,
-    # or a source that failed would look like one that found nothing.
-    problems = crawl_problems(engine.stats)
-    if problems:
-        log.warning("Source %s had problems: %s", source, problems)
-    return [dict(r) for r in items]
+@dataclass
+class LookupResult:
+    """What :func:`lookup_sources` found, and how each source did."""
+
+    #: One merged record per title.
+    records: list[MediaRecord] = field(default_factory=list)
+    #: Source name -> why its results are missing or incomplete; empty when all went well.
+    problems: dict[str, str] = field(default_factory=dict)
+    #: Source name -> its engine's counters.
+    stats: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 async def lookup(
@@ -57,8 +60,19 @@ async def lookup(
 
     Default sources are AniList and Jikan, plus MangaDex for manga. Each source
     runs in its own engine, so their rate limits never interfere; a failing
-    source is logged and skipped.
+    source is logged and skipped. Use :func:`lookup_sources` to learn which failed.
     """
+    return (await lookup_sources(search, kind, sources, pages, **engine_kwargs)).records
+
+
+async def lookup_sources(
+    search: str,
+    kind: str = "anime",
+    sources: str | Iterable[str] | None = None,
+    pages: int = 1,
+    **engine_kwargs: Any,
+) -> LookupResult:
+    """Like :func:`lookup`, but also tells which sources failed, and each one's counters."""
     kind = _choice("kind", kind, KINDS)
     if sources is None:
         sources = ("anilist", "jikan") + (("mangadex",) if kind == "manga" else ())
@@ -74,12 +88,21 @@ async def lookup(
 
     # Engines are built before anything runs: a bad engine_kwargs fails the whole call at once.
     engines = [Engine(SOURCES[s](search, kind, pages), **engine_kwargs) for s in chosen]
-    runs = [_run_source(s, e) for s, e in zip(chosen, engines, strict=True)]
-    results = await asyncio.gather(*runs, return_exceptions=True)
+    results = await asyncio.gather(*(e.run() for e in engines), return_exceptions=True)
     records: list[MediaRecord] = []
-    for source, result in zip(chosen, results, strict=True):
+    found = LookupResult()
+    for source, engine, result in zip(chosen, engines, results, strict=True):
+        found.stats[source] = dict(engine.stats)
         if isinstance(result, BaseException):
+            found.problems[source] = repr(result)
             log.warning("Source %s failed: %r", source, result)
-        else:
-            records += result
-    return merge_media(records)
+            continue
+        records += [dict(r) for r in result]
+        # The engine logs and counts failed pages instead of raising: report them per source,
+        # or a source that failed would look like one that found nothing.
+        problems = crawl_problems(engine.stats)
+        if problems:
+            found.problems[source] = ", ".join(f"{k}: {v}" for k, v in sorted(problems.items()))
+            log.warning("Source %s had problems: %s", source, problems)
+    found.records = merge_media(records)
+    return found

@@ -29,9 +29,11 @@ from .spiders import (
     ApiSpider,
     JikanSpider,
     KitsuSpider,
+    LookupResult,
     MangaDexSpider,
     MediaPageSpider,
     lookup,
+    lookup_sources,
 )
 from .tracking import (
     LIST_STATUSES,
@@ -58,6 +60,7 @@ __all__ = [
     "ApiSpider",
     "JikanSpider",
     "KitsuSpider",
+    "LookupResult",
     "MangaDexChapterSpider",
     "MangaDexSpider",
     "MediaPageSpider",
@@ -71,6 +74,7 @@ __all__ = [
     "from_structured",
     "list_entry_from_anilist",
     "lookup",
+    "lookup_sources",
     "mangadex_id",
     "merge_media",
     "name_key",

@@ -12,11 +12,11 @@ otakrawl map https://example.com --include "*/anime/*" --limit 500
 
 Output is UTF-8 on every platform, so Japanese titles survive a pipe into `jq`. Exit codes: `0`
 results, `1` nothing found or the source failed (the reason is on stderr), `2` bad arguments,
-`3` partial results (some pages failed; the rest is written), `130` interrupted. `-o FILE` writes the result to a file, and leaves an existing file alone when
+`3` partial results (some pages or sources failed; the rest is written), `130` interrupted. `-o FILE` writes the result to a file, and leaves an existing file alone when
 the command fails. `-v` logs each request and a progress line every minute. `--stats` prints the
 crawl's counters as JSON on stderr at the end. `--cache DIR` keeps responses in `DIR` for 24 hours
 and replays them, which saves the sources' rate limits while you experiment.
 
 These options go before or after the command. `map` refuses `--cache` and `--stats`, and `anime lookup`
-prints no `--stats`. A URL without a scheme gets `https://`, and an `-o` path that cannot be written (a
+prints its `--stats` per source. A URL without a scheme gets `https://`, and an `-o` path that cannot be written (a
 missing folder) is refused before anything is fetched.

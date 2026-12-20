@@ -8,6 +8,9 @@ All notable changes to otakrawl are listed here. The format follows
 
 ### Fixed
 
+- Command line: `anime lookup` exits with `3` (partial results) and names the source when one failed,
+  instead of `0`, and honours `--stats` (counters per source). From Python, the new
+  `lookup_sources()` returns the records with each source's problems and counters.
 - `Selector.xpath()` returns attributes, text nodes and computed values (`//a/@href`, `//p/text()`,
   `count(//p)`) instead of dropping them or raising a `TypeError`. `auto_save=True` with a query that
   selects no element but a value raises a `ValueError`.

@@ -79,7 +79,7 @@ def _add_common_options(parser: argparse.ArgumentParser, *, command: bool, engin
         "--stats",
         action="store_true",
         default=default(False),
-        help="print the crawl's counters as JSON to stderr at the end (not for map or anime lookup)",
+        help="print the crawl's counters as JSON to stderr at the end (not for map)",
     )
 
 

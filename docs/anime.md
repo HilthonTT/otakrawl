@@ -11,10 +11,15 @@ import asyncio
 from otakrawl.core import Engine
 from otakrawl.sources.anime import (
     AiringScheduleSpider, AniListSpider, AniListUserListSpider, MangaDexChapterSpider, lookup,
+    lookup_sources,
 )
 
 # Search AniList and Jikan (plus MangaDex for manga) at once; one merged record per title.
 records = asyncio.run(lookup("frieren"))
+
+# The same, and which sources failed: {"jikan": "status_504: 1"}, or {} if none did.
+found = asyncio.run(lookup_sources("frieren"))
+print(found.records, found.problems, found.stats)
 
 # A season, most popular first.
 fall = asyncio.run(Engine(AniListSpider(season="fall", year=2023, pages=2)).run())

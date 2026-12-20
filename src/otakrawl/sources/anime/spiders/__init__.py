@@ -5,7 +5,7 @@ from .base import API_USER_AGENT, KINDS, SEASONS, ApiSpider
 from .jikan import JikanSpider
 from .kitsu import KitsuSpider
 from .mangadex import MangaDexSpider
-from .search import MANGA_ONLY_SOURCES, SOURCES, lookup
+from .search import MANGA_ONLY_SOURCES, SOURCES, LookupResult, lookup, lookup_sources
 from .website import MEDIA_SCHEMA, MediaPageSpider
 
 __all__ = [
@@ -21,7 +21,9 @@ __all__ = [
     "ApiSpider",
     "JikanSpider",
     "KitsuSpider",
+    "LookupResult",
     "MangaDexSpider",
     "MediaPageSpider",
     "lookup",
+    "lookup_sources",
 ]

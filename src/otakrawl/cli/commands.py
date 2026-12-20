@@ -16,7 +16,7 @@ from ..core.models import Response
 from ..core.spider import Spider
 from ..mapper import map_site
 from ..parsing.markdown import to_markdown
-from ..sources.anime.spiders import AniListSpider, lookup
+from ..sources.anime.spiders import AniListSpider, lookup_sources
 from ..sources.anime.spiders.search import crawl_problems
 from ..sources.anime.tracking import AiringScheduleSpider, AniListUserListSpider, MangaDexChapterSpider
 
@@ -103,12 +103,19 @@ def cmd_map(args: argparse.Namespace) -> Outcome:
 
 
 def cmd_anime_lookup(args: argparse.Namespace) -> Outcome:
-    records = asyncio.run(
-        lookup(args.query, kind=args.kind, sources=args.source, pages=args.pages, **engine_kwargs(args))
+    found = asyncio.run(
+        lookup_sources(
+            args.query, kind=args.kind, sources=args.source, pages=args.pages, **engine_kwargs(args)
+        )
     )
-    if not records:
-        return Outcome.failed(f"nothing found for {args.query!r}")
-    return Outcome(_jsonl(records))
+    if args.stats:  # one engine per source, so counters per source
+        print(json.dumps(found.stats, sort_keys=True), file=sys.stderr)
+    problems = "; ".join(f"{source}: {why}" for source, why in found.problems.items())
+    if not found.records:
+        return Outcome.failed(f"nothing found for {args.query!r}" + (f" ({problems})" if problems else ""))
+    if problems:
+        return Outcome(_jsonl(found.records), f"results are incomplete ({problems})", EXIT_PARTIAL)
+    return Outcome(_jsonl(found.records))
 
 
 def _crawl(args: argparse.Namespace, spider: Spider, nothing: str, hint_404: str = "") -> Outcome:

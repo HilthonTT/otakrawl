@@ -15,6 +15,7 @@ import otakrawl
 import otakrawl.cli as cli
 from otakrawl.cli import commands
 from otakrawl.core import Engine, Request
+from otakrawl.sources.anime import LookupResult
 
 from .conftest import FakeFetcher, json_reply, offline
 
@@ -133,10 +134,10 @@ def test_map_refuses_options_it_cannot_honour(
 def test_lookup_prints_json_lines(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    async def fake(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
-        return [{"title": "葬送のフリーレン"}, {"title": "Dungeon Meshi"}]
+    async def fake(*args: Any, **kwargs: Any) -> LookupResult:
+        return LookupResult([{"title": "葬送のフリーレン"}, {"title": "Dungeon Meshi"}])
 
-    monkeypatch.setattr(commands, "lookup", fake)
+    monkeypatch.setattr(commands, "lookup_sources", fake)
     code, out, _ = run_cli(capsys, "anime", "lookup", "frieren")
     assert code == cli.EXIT_OK
     assert [json.loads(line) for line in out.splitlines()] == [
@@ -146,13 +147,36 @@ def test_lookup_prints_json_lines(
 
 
 def test_lookup_without_results(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    async def fake(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
-        return []
+    async def fake(*args: Any, **kwargs: Any) -> LookupResult:
+        return LookupResult()
 
-    monkeypatch.setattr(commands, "lookup", fake)
+    monkeypatch.setattr(commands, "lookup_sources", fake)
     code, out, err = run_cli(capsys, "anime", "lookup", "zzz")
     assert (code, out) == (cli.EXIT_EMPTY, "")
     assert "nothing found" in err
+
+
+@pytest.mark.parametrize("anilist_works", [True, False])
+def test_lookup_tells_when_a_source_failed(
+    anilist_works: bool, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def reply(request: Request) -> Any:
+        if "jikan" in request.url or not anilist_works:
+            return json_reply({}, status=500)
+        media = [{"id": 1, "type": "ANIME", "title": {"romaji": "X"}}]
+        return json_reply({"data": {"Page": {"pageInfo": {"hasNextPage": False}, "media": media}}})
+
+    fetcher = FakeFetcher(reply)
+    monkeypatch.setattr(commands, "engine_kwargs", lambda args: offline(fetcher))
+    code, out, err = run_cli(capsys, "anime", "lookup", "x", "--stats")
+    assert "jikan: status_500: 1" in err
+    stats = next(json.loads(line) for line in err.splitlines() if line.startswith("{"))
+    assert stats["jikan"]["status_500"] == 1 and "anilist" in stats
+    if anilist_works:
+        assert code == cli.EXIT_PARTIAL and "results are incomplete" in err
+        assert json.loads(out)["title"] == "X"
+    else:
+        assert (code, out) == (cli.EXIT_EMPTY, "") and "nothing found" in err
 
 
 # --- tracking commands ----------------------------------------------------------------------
@@ -261,8 +285,9 @@ def test_japanese_titles_survive_a_pipe() -> None:
     """A Windows pipe defaults to a legacy code page; the CLI writes UTF-8 regardless."""
     p = _python(
         "import otakrawl.cli as c, otakrawl.cli.commands as commands\n"
-        "async def fake(*a, **k): return [{'title': '葬送のフリーレン'}]\n"
-        "commands.lookup = fake\n"
+        "from otakrawl.sources.anime import LookupResult\n"
+        "async def fake(*a, **k): return LookupResult([{'title': '葬送のフリーレン'}])\n"
+        "commands.lookup_sources = fake\n"
         "raise SystemExit(c.main(['anime', 'lookup', 'frieren']))"
     )
     assert p.returncode == 0, p.stderr.decode(errors="replace")

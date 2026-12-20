@@ -29,6 +29,7 @@ from otakrawl.sources.anime import (
     from_mangadex,
     from_structured,
     lookup,
+    lookup_sources,
     mangadex_id,
     merge_media,
     normalize_status,
@@ -347,6 +348,16 @@ def test_lookup_reports_a_broken_source_and_keeps_the_rest(caplog: pytest.LogCap
     assert sum("anilist" in u for u in fetcher.urls) == 1  # each source once
     assert any("jikan" in m and "status_500" in m for m in caplog.messages)
     assert any(r["source"] == "anilist" for r in records)
+
+
+def test_lookup_sources_names_the_source_that_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(self: JikanSpider) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(JikanSpider, "start_requests", broken)
+    found = asyncio.run(lookup_sources("x", **offline(FakeFetcher(_api))))
+    assert found.problems == {"jikan": "RuntimeError('boom')"}
+    assert found.records and set(found.stats) == {"anilist", "jikan"}
 
 
 # --- MediaPageSpider ------------------------------------------------------------------------
