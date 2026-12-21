@@ -1,5 +1,5 @@
-# Push a tag such as v0.2.0 to build the package and create a GitHub release, with that
-# version's section of CHANGELOG.md as the notes.
+# Push a tag such as v0.2.0 to run CI on it and, if that passes, create a GitHub release with the
+# package CI built and that version's section of CHANGELOG.md as the notes.
 # To publish to PyPI as well, add a trusted publisher there for this repository, workflow
 # release.yml and environment "pypi" (https://docs.pypi.org/trusted-publishers/), then set the
 # repository variable PUBLISH_TO_PYPI to "true".
@@ -13,31 +13,26 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  version:
+    name: Tag matches the package version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - name: Tag matches the package version
-        run: |
-          version=$(python -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('src/otakrawl/__init__.py').read())[1])")
+      - run: |
+          version=$(python3 -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('src/otakrawl/__init__.py').read())[1])")
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match __version__ $version"
             exit 1
           fi
-      - run: python -m pip install build twine
-      - run: python -m build
-      - run: twine check --strict dist/*
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: dist/
-          if-no-files-found: error
+
+  # Lint, tests and build. The jobs below publish the "dist" artifact this run built and checked.
+  ci:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
 
   pypi:
-    needs: build
+    needs: ci
     if: vars.PUBLISH_TO_PYPI == 'true'
     runs-on: ubuntu-latest
     environment:
@@ -53,10 +48,10 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   github-release:
-    needs: [build, pypi]
+    needs: [ci, pypi]
     # Runs when the PyPI job is skipped, not when it fails.
     if: >-
-      !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.pypi.result)
+      !cancelled() && needs.ci.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.pypi.result)
     runs-on: ubuntu-latest
     permissions:
       contents: write
