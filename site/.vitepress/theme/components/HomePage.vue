@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useData, withBase } from "vitepress";
 
 const REPO_URL = "https://github.com/HilthonTT/otakrawl";
-const INSTALL = 'pip install "otakrawl @ git+https://github.com/HilthonTT/otakrawl"';
+const INSTALL = 'pip install otakrawl';
 
 const { theme } = useData();
 const version = computed(() => (theme.value.version ? `v${theme.value.version}` : ""));

@@ -28,7 +28,7 @@ otakrawl is in **early alpha**: the API may change between releases.
 ## Install
 
 ```bash
-pip install "otakrawl @ git+https://github.com/HilthonTT/otakrawl"
+pip install otakrawl
 ```
 
 Optional extras:
@@ -41,7 +41,7 @@ Optional extras:
 | `all`     | all of the above                                 |                                                           |
 
 ```bash
-pip install "otakrawl[browser] @ git+https://github.com/HilthonTT/otakrawl"
+pip install "otakrawl[browser]"
 playwright install chromium
 ```
 

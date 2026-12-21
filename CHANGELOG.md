@@ -6,6 +6,15 @@ All notable changes to otakrawl are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
+### Changed
+
+- otakrawl is on PyPI: install it with `pip install otakrawl`.
+- The source archive no longer includes the brand art and the docs site, so it is 166 KB instead of 2 MB.
+- Releases list SHA-256 checksums and carry a signed build attestation, which
+  `gh attestation verify FILE --repo HilthonTT/otakrawl` checks.
+
 ## [0.1.0] - 2026-12-21
 
 ### Fixed

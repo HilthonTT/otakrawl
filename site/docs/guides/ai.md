@@ -10,7 +10,7 @@ into data of the shape you ask for, and `BrowserAgent` carries out a task in a b
 tokens, so try JSON-LD, OpenGraph and selectors first (see [Parsing](./parsing)).
 
 ```bash
-pip install "otakrawl[ai] @ git+https://github.com/HilthonTT/otakrawl"
+pip install "otakrawl[ai]"
 ```
 
 Set your API key in `ANTHROPIC_API_KEY`, or pass your own `AsyncAnthropic` as `client`.

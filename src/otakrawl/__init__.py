@@ -7,7 +7,7 @@ Optional pieces stay optional: ``anthropic`` (``otakrawl[ai]``) and ``playwright
 
 import logging
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .core import Engine, Item, Request, Response, Scheduler, Spider, crawl
 from .downloader import (
