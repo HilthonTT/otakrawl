@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
 import pytest
 
 from otakrawl.core import Request
@@ -536,7 +537,7 @@ def test_structured_record_url_and_default_rating_scale() -> None:
     assert ten_record is not None and ten_record["score"] == 87
 
 
-# --- records that must stay apart---------------------------------
+# --- records that must stay apart, and odd structured data ---------------------------------
 
 
 def _manga(anilist_id: int, **values: Any) -> dict[str, Any]:
@@ -567,3 +568,59 @@ def test_a_shared_id_outweighs_a_wrong_link() -> None:
     )
     merged = merge_media([_manga(1, idMal=100), linked])
     assert len(merged) == 1 and merged[0]["ids"] == {"anilist": 1, "mal": 100, "mangadex": "md"}
+
+
+@pytest.mark.parametrize(
+    ("rating", "score"),
+    [
+        ([{"ratingValue": 8}], 80),
+        ({"ratingValue": 87}, 87),
+        ({"ratingValue": 8.5, "bestRating": 5}, 85),
+        ({"ratingValue": 4, "bestRating": 5}, 80),
+        ({"ratingValue": 870}, None),
+        ("4.5", None),
+        ([], None),
+    ],
+)
+def test_structured_ratings(rating: Any, score: int | None) -> None:
+    show = {"@type": "TVSeries", "name": "F", "aggregateRating": rating}
+    record = from_structured({"json_ld": [show]}, "https://x/")
+    assert record is not None and record["score"] == score
+
+
+@pytest.mark.parametrize(
+    ("name", "title"), [(["X", "Y"], "X"), ({"@value": "X"}, "X"), (86, "86"), ([], "Open Graph")]
+)
+def test_structured_names(name: Any, title: str) -> None:
+    data = {
+        "json_ld": [{"@type": "http://schema.org/TVSeries", "name": name}],
+        "meta": {"og:title": "Open Graph"},
+    }
+    record = from_structured(data, "https://x/")
+    assert record is not None
+    assert (record["title"], record["kind"]) == (title, "anime")
+
+
+@pytest.mark.parametrize(
+    ("role", "is_author"),
+    [
+        ("Story & Art", True),
+        ("Original Creator", True),
+        ("Story (vols 1-3)", True),
+        ("Story Editor", False),
+        ("Art Assistant", False),
+        ("Art Design", False),
+        ("Story & Art Director", False),
+    ],
+)
+def test_which_staff_are_authors(role: str, is_author: bool) -> None:
+    staff = {"edges": [{"role": role, "node": {"name": {"full": "N"}}}]}
+    assert from_anilist({"id": 1, "staff": staff})["authors"] == (["N"] if is_author else [])
+
+
+def test_anilist_queries_are_retried_after_a_timeout() -> None:
+    from otakrawl.downloader import RetryMiddleware
+
+    request = next(iter(AniListSpider(search="x").start_requests()))
+    retry = asyncio.run(RetryMiddleware().process_exception(request, httpx.ReadTimeout("slow")))
+    assert retry is not None and retry.meta["retry_times"] == 1

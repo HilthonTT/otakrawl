@@ -34,6 +34,15 @@ All notable changes to otakrawl are listed here. The format follows
 - One item holding a lone surrogate (half of an emoji) no longer makes `JsonLinesPipeline` lose the rest
   of its batch, or the command line lose all its results.
 - A malformed sitemap URL (a bad port, a line break) no longer fails the whole `map_site()` call.
+- HTML nested more than 255 levels deep keeps all its content, and `parse_html()` accepts lone surrogates.
+- `Response.text` reads `Shift_JIS`, `gb2312`, `ISO-8859-1` and the like as browsers do, so `①` and `髙`
+  survive. It leaves out the byte order mark, which made `Response.json()` fail, and a `charset` that is
+  no text encoding no longer raises.
+- `from_structured()` accepts a list of ratings and names that are lists or objects, and a rating of 87
+  without a `bestRating` is a score of 87, not 870. `find_types()` also matches types written in full
+  (`http://schema.org/TVSeries`), and absurdly nested JSON-LD is skipped.
+- AniList requests are retried after a timeout.
+- AniList staff such as "Story Editor" or "Art Assistant" are no longer listed as authors.
 
 ## [0.1.1] - 2026-12-21
 

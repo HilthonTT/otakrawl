@@ -37,7 +37,7 @@ def json_ld(root: HtmlElement) -> list[dict[str, Any]]:
         try:
             # strict=False: raw newlines inside strings are common in hand-written JSON-LD.
             objects += _flatten(json.loads(text, strict=False))
-        except ValueError:
+        except (ValueError, RecursionError):  # not JSON, or nested absurdly deep
             continue
     return objects
 
@@ -58,13 +58,24 @@ def structured_data(html: str) -> dict[str, Any]:
     return {"json_ld": json_ld(root), "meta": meta_tags(root)}
 
 
+#: A type may be written in full: ``http://schema.org/TVSeries`` or ``schema:TVSeries``.
+_SCHEMA_PREFIX = re.compile(r"^(?:https?://(?:www\.)?schema\.org/|schema:)", re.IGNORECASE)
+
+
+def _type_name(name: str) -> str:
+    return _SCHEMA_PREFIX.sub("", name.strip()).lower()
+
+
 def find_types(objects: list[dict[str, Any]], *types: str) -> list[dict[str, Any]]:
-    """JSON-LD objects whose ``@type`` (a string or a list) is one of ``types``."""
-    wanted = {t.lower() for t in types}
+    """JSON-LD objects whose ``@type`` (a string or a list) is one of ``types``.
+
+    Case does not matter, nor whether a type is written in full (``http://schema.org/TVSeries``).
+    """
+    wanted = {_type_name(t) for t in types}
     found = []
     for obj in objects:
         declared = obj.get("@type")
         names = declared if isinstance(declared, list) else [declared]
-        if any(isinstance(n, str) and n.lower() in wanted for n in names):
+        if any(isinstance(n, str) and _type_name(n) in wanted for n in names):
             found.append(obj)
     return found

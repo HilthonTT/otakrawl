@@ -16,10 +16,10 @@ COMIC_BY_COUNTRY = {"JP": "manga", "KR": "manhwa", "CN": "manhua", "TW": "manhua
 #: MangaDex gives a language code, not a country.
 COUNTRY_BY_LANG = {"ja": "JP", "ko": "KR", "zh": "CN", "zh-hk": "HK", "zh-tw": "TW"}
 
-#: AniList staff roles that mean "created the original work" (not "Art Director",
-#: nor "Story & Art Director").
+#: AniList staff roles that mean "created the original work", with an optional note such as
+#: "(vols 1-3)". The whole role counts: "Art Director" and "Story Editor" are other jobs.
 _CREATOR_ROLE = re.compile(
-    r"^(?:story(?: & art)?|art|original (?:story|creator|work))\b(?!.*\bdirector\b)", re.IGNORECASE
+    r"\s*(?:story(?: & art)?|art|original (?:story(?: & art)?|creator|work))\s*(?:\(.*\)\s*)?", re.IGNORECASE
 )
 
 _ANIME_LD_TYPES = ("TVSeries", "TVSeason", "Movie", "VideoObject", "CreativeWorkSeason")
@@ -28,12 +28,27 @@ _MANGA_LD_TYPES = ("Book", "BookSeries", "ComicSeries", "ComicStory", "ComicIssu
 
 
 def _names(value: Any) -> list[str]:
-    """Names from JSON-LD values: ``"X"``, ``{"name": "X"}``, or lists of either."""
+    """Names from JSON-LD values: ``"X"``, ``{"name": "X"}``, ``{"@value": "X"}``, or lists of them."""
     if isinstance(value, list):
         return [n for v in value for n in _names(v)]
     if isinstance(value, dict):
-        return [value["name"]] if isinstance(value.get("name"), str) else []
-    return [value] if isinstance(value, str) else []
+        value = value.get("name") or value.get("@value")
+    if isinstance(value, int) and not isinstance(value, bool):  # the title "86" written as a number
+        value = str(value)
+    return [value] if isinstance(value, str) and value.strip() else []
+
+
+def _ld_score(rating: Any) -> int | None:
+    """A schema.org ``aggregateRating`` (or a list of them) -> 0-100."""
+    if isinstance(rating, list):
+        rating = next((r for r in rating if isinstance(r, dict)), None)
+    value, best = _number(_get(rating, "ratingValue")), _number(_get(rating, "bestRating"))
+    if value is None or value < 0:
+        return None
+    if not best or best < value:
+        # Left out, or wrong. schema.org's default is 5; a higher value is on a larger scale.
+        best = next((scale for scale in (5, 10, 100) if value <= scale), None)
+    return round(value / best * 100) if best else None
 
 
 def _western_order(name: str) -> str:
@@ -60,7 +75,7 @@ def from_anilist(m: dict[str, Any]) -> MediaRecord:
     authors = [
         _get(e, "node", "name", "full")
         for e in _get(m, "staff", "edges", default=[])
-        if _CREATOR_ROLE.match(_get(e, "role", default=""))
+        if _CREATOR_ROLE.fullmatch(_get(e, "role", default=""))
     ]
     return new_record(
         "anilist",
@@ -240,14 +255,10 @@ def from_structured(data: dict[str, Any], url: str, kind: str | None = None) -> 
     meta = data.get("meta") or {}
     anime, manga = find_types(objs, *_ANIME_LD_TYPES), find_types(objs, *_MANGA_LD_TYPES)
     obj = (anime or manga or [{}])[0]
-    title = obj.get("name") or meta.get("og:title")
+    title = next(iter(_names(obj.get("name"))), None) or meta.get("og:title")
     if not title:
         return None
 
-    rating = obj.get("aggregateRating") or {}
-    value = _number(rating.get("ratingValue"))
-    # schema.org's default bestRating is 5; a value above that must be on a 10-point scale.
-    best = _number(rating.get("bestRating")) or (10 if value is not None and value > 5 else 5)
     start = str(obj.get("startDate") or obj.get("datePublished") or "")[:10] or None
     image = obj.get("image") or meta.get("og:image")
     if isinstance(image, list):
@@ -262,7 +273,7 @@ def from_structured(data: dict[str, Any], url: str, kind: str | None = None) -> 
         episodes=_number(obj.get("numberOfEpisodes")),
         year=int(start[:4]) if start and start[:4].isdigit() else None,
         start_date=start,
-        score=round(value / best * 100) if value is not None and best > 0 else None,
+        score=_ld_score(obj.get("aggregateRating")),
         genres=_names(obj.get("genre")),
         studios=_names(obj.get("productionCompany")),
         authors=_names(obj.get("author")) + _names(obj.get("creator")),

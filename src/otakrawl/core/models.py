@@ -14,6 +14,35 @@ if TYPE_CHECKING:
     from ..parsing.selector import Selector, SelectorList
 
 _CHARSET = re.compile(r"""charset\s*=\s*["']?([\w.:-]+)""", re.IGNORECASE)
+#: Bytes that open a body and settle its encoding, whatever the headers say.
+_BOMS = ((codecs.BOM_UTF8, "utf-8"), (codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be"))
+#: Python's codec name -> the wider one browsers use for that name (WHATWG Encoding Standard).
+#: Pages rely on it: "Shift_JIS" pages hold cp932 characters, "gb2312" ones GBK.
+_WEB_ENCODINGS = {
+    "ascii": "cp1252",
+    "iso8859-1": "cp1252",
+    "iso8859-9": "cp1254",
+    "iso8859-11": "cp874",
+    "tis-620": "cp874",
+    "shift_jis": "cp932",
+    "gb2312": "gb18030",
+    "gbk": "gb18030",
+    "euc_kr": "cp949",
+    "big5": "big5hkscs",
+}
+#: Names browsers know and Python does not.
+_WEB_LABELS = {"x-sjis": "cp932", "x-gbk": "gb18030", "x-euc-jp": "euc_jp", "windows-874": "cp874"}
+
+
+def _text_encoding(label: str) -> str | None:
+    """The codec for a charset ``label`` as browsers read it; ``None`` if it names no text encoding."""
+    try:
+        name = codecs.lookup(_WEB_LABELS.get(label.lower(), label)).name
+        name = _WEB_ENCODINGS.get(name, name)
+        b"a".decode(name, errors="replace")  # "hex" and "idna" are codecs too, but not of pages
+    except (LookupError, ValueError):
+        return None
+    return name
 
 
 def get_header(headers: Mapping[str, str], name: str, default: str | None = None) -> str | None:
@@ -178,25 +207,29 @@ class Response:
     def encoding(self) -> str:
         """Character set of the body.
 
-        Same order of trust as browsers: the ``Content-Type`` header, then (HTML only) a
-        ``<meta charset>`` in the first 2 KB, then UTF-8.
+        Same order of trust as browsers: a byte order mark, the ``Content-Type`` header, then
+        (HTML only) a ``<meta charset>`` in the first 2 KB, then UTF-8. Names mean what they
+        mean to browsers: ``Shift_JIS`` is cp932, ``ISO-8859-1`` is cp1252.
         """
+        for bom, encoding in _BOMS:
+            if self.body.startswith(bom):
+                return encoding
         sources = [self.header("content-type") or ""]
         if self.is_html:  # in JSON or plain text, "charset=" is just content
             sources.append(self.body[:2048].decode("ascii", errors="ignore"))
         for source in sources:
             match = _CHARSET.search(source)
-            if match:
-                try:
-                    return codecs.lookup(match.group(1)).name
-                except LookupError:
-                    pass
+            if match and (name := _text_encoding(match.group(1))):
+                return name
         return "utf-8"
 
     @cached_property
     def text(self) -> str:
-        """The body decoded with :attr:`encoding` (bad bytes are replaced, never raised)."""
-        return self.body.decode(self.encoding, errors="replace")
+        """The body decoded with :attr:`encoding`, without its byte order mark.
+
+        Bad bytes are replaced, never raised.
+        """
+        return self.body.decode(self.encoding, errors="replace").removeprefix(chr(0xFEFF))
 
     def json(self) -> Any:
         """Parse the body as JSON."""

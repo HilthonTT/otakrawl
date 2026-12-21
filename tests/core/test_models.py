@@ -78,3 +78,31 @@ def test_post_json_headers_ignore_case() -> None:
 def test_follow_takes_a_depth() -> None:
     assert Request("http://x/", depth=2).follow("a").depth == 3
     assert Request("http://x/", depth=2).follow("a", depth=0).depth == 0
+
+
+@pytest.mark.parametrize(
+    ("charset", "codec", "text"),
+    [
+        ("Shift_JIS", "cp932", "①髙橋"),
+        ("x-sjis", "cp932", "①"),
+        ("gb2312", "gbk", "镕"),
+        ("iso-8859-1", "cp1252", "it’s"),
+        ("hex", "utf-8", "é"),  # a Python codec, but no text encoding
+        ("idna", "utf-8", "é"),
+        ("no-such-charset", "utf-8", "é"),
+    ],
+)
+def test_charsets_mean_what_they_mean_to_browsers(charset: str, codec: str, text: str) -> None:
+    from otakrawl.core import Response
+
+    headers = {"Content-Type": f"text/html; charset={charset}"}
+    assert Response("http://x/", 200, headers, text.encode(codec), Request("http://x/")).text == text
+
+
+def test_a_byte_order_mark_is_not_part_of_the_text() -> None:
+    from otakrawl.core import Response
+
+    headers = {"Content-Type": "application/json; charset=iso-8859-1"}
+    for codec in ("utf-8-sig", "utf-16"):
+        response = Response("http://x/", 200, headers, '{"a": "é"}'.encode(codec), Request("http://x/"))
+        assert response.json() == {"a": "é"}

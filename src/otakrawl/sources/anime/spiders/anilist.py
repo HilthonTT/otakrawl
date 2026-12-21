@@ -40,7 +40,9 @@ class AniListApiSpider(ApiSpider):
 
     def _page(self, n: int) -> Request:
         body = {"query": self.QUERY, "variables": self._variables(n)}
-        return Request.post_json(self.ENDPOINT, body, callback=self.parse, depth=n - 1, meta={"page": n})
+        # A POST, but only a query: sending it twice after a timeout does no harm.
+        meta = {"page": n, "retry_unsafe": True}
+        return Request.post_json(self.ENDPOINT, body, callback=self.parse, depth=n - 1, meta=meta)
 
     def _check(self, data: dict[str, Any]) -> None:
         errors = data.get("errors")

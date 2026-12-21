@@ -7,11 +7,12 @@ import json
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cssselect import ExpressionError
 
-from otakrawl.parsing import AdaptiveStore, Selector, parse_html, structured_data, to_markdown
+from otakrawl.parsing import AdaptiveStore, Selector, find_types, parse_html, structured_data, to_markdown
 from otakrawl.parsing.adaptive import flush_dirty_stores, similarity
 
 
@@ -408,6 +409,51 @@ def test_dirty_store_is_flushed_after_its_last_reference_is_gone(tmp_path: Path)
     assert path.exists()
 
 
+# --- odd documents ---------------------------------------------------------------------------
+
+
+def test_parse_html_replaces_lone_surrogates() -> None:
+    assert Selector("<p>a" + chr(0xD83D) + "b</p>").text == "a" + chr(0xFFFD) + "b"
+
+
+@pytest.mark.parametrize("tag", ["div", "b", "blockquote", "dl><dd", "table><tr><td"])
+def test_deeply_nested_html_keeps_all_its_content(tag: str) -> None:
+    html = f"<p>before</p>{f'<{tag}>' * 3000}deep <a href='/x'>link</a><p>after</p>"
+    page = Selector(html, url="https://x.example/")
+    assert page.text.split() == ["before", "deep", "link", "after"]
+    assert page.links() == ["https://x.example/x"]
+    md = to_markdown(html, "https://x.example/")
+    assert all(word in md for word in ("before", "deep", "[link](https://x.example/x)", "after"))
+
+
+def test_deep_nesting_keeps_the_order_of_text_and_tails() -> None:
+    body = "x"
+    for n in range(400):
+        body = f"<i>a{n} {body} <!-- c -->b{n}</i> t{n} "
+    expected = [f"a{n}" for n in reversed(range(400))] + ["x"]
+    for n in range(400):
+        expected += [f"b{n}", f"t{n}"]
+    assert Selector(f"<div>{body}</div>").text.split() == expected
+
+
+def test_json_ld_nested_absurdly_deep_is_skipped() -> None:
+    deep = '<script type="application/ld+json">' + "[" * 100_000 + "</script>"
+    data = structured_data(deep + '<script type="application/ld+json">{"name": "ok"}</script>')
+    assert data["json_ld"] == [{"name": "ok"}]
+
+
+def test_find_types_reads_types_written_in_full() -> None:
+    objects: list[dict[str, Any]] = [
+        {"@type": "http://schema.org/TVSeries"},
+        {"@type": ["schema:Movie"]},
+        {"@type": "Book"},
+    ]
+    assert find_types(objects, "TVSeries", "Movie") == objects[:2]
+
+
+# --- Markdown layout ---------------------------------------------------------------------------
+
+
 def test_markdown_keeps_a_page_wrapped_in_a_form() -> None:
     search = '<form><input name="q"><label>Search</label></form>'
     page = "<h1>Title</h1><p>All the content of the page.</p><select><option>EUR</option></select>"
@@ -415,3 +461,8 @@ def test_markdown_keeps_a_page_wrapped_in_a_form() -> None:
         "# Title\n\nAll the content of the page.\n"
     )
     assert "Search" not in to_markdown(f"<body>{search}<p>All the content of the page.</p></body>")
+
+
+def test_an_absurdly_deep_page_does_not_hang() -> None:
+    page = Selector("<p>before</p>" + "<div>" * 1_000_000 + "x")
+    assert page.css("p").get() == "before"
