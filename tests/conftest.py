@@ -58,8 +58,8 @@ def run_spider(spider: Spider, fetcher: BaseFetcher, **engine_kwargs: Any) -> tu
 
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
-    """Fail loudly if a test not marked ``network`` opens a real HTTP connection."""
-    if request.node.get_closest_marker("network"):
+    """Fail loudly if a test not marked ``network`` (or ``browser``) opens a real HTTP connection."""
+    if request.node.get_closest_marker("network") or request.node.get_closest_marker("browser"):
         return
     import httpx
 

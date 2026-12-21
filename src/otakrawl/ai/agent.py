@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -102,12 +103,18 @@ PREVIEW_CHARS = 3_000
 READ_PAGE_CHARS = 40_000
 
 
-def _is_top_level(request: Any) -> bool:
-    """Whether a navigation is the page's own, not that of a frame inside it."""
+#: Seconds after a click in which the request of a new tab shows up, if it opens one.
+NEW_TAB_GRACE = 0.1
+#: Longest wait, in seconds, for a new tab's page to answer.
+NEW_TAB_TIMEOUT = 10.0
+
+
+def _navigation(request: Any) -> tuple[bool, bool]:
+    """Whether a navigation is a page's own (not that of a frame inside it), and in a new tab."""
     try:
-        return request.frame.parent_frame is None
+        return request.frame.parent_frame is None, False
     except Exception:  # Playwright: the first request of a new tab has no frame yet
-        return True
+        return True, True
 
 
 class BrowserAgent:
@@ -170,6 +177,8 @@ class BrowserAgent:
         self._robots: RobotsTxtMiddleware | None = None
         #: Pages refused since the model was last told, with the reason.
         self._refused: list[str] = []
+        #: Whether a new tab has asked for its page and not been handed over yet.
+        self._tab_opening = False
 
     async def _why_refused(self, url: str) -> str | None:
         """Why the web page at ``url`` may not be opened, or ``None`` if it may."""
@@ -200,13 +209,34 @@ class BrowserAgent:
     async def _guard(self, route: Any) -> None:
         """Route handler: cancels the navigations to pages that may not be opened."""
         request = route.request
-        if request.is_navigation_request() and _is_top_level(request):
+        top_level, new_tab = _navigation(request) if request.is_navigation_request() else (False, False)
+        if top_level:
+            if new_tab:
+                self._tab_opening = True
             why = await self._why_refused(request.url)
             if why is not None:
+                if new_tab:
+                    self._tab_opening = False
                 self._refused.append(f"{request.url}: {why}")
                 await route.fulfill(status=204)  # No Content: the browser stays where it is
                 return
         await route.continue_()
+
+    def _switch_to(self, new_page: Any) -> None:
+        self.page, self._tab_opening = new_page, False
+
+    async def _follow_new_tab(self) -> None:
+        """Wait for the tab an action opened, if any.
+
+        Playwright hands a new tab over only once its page has answered. Until then the
+        model would be shown the old page, and its next action would land on the new one.
+        """
+        await asyncio.sleep(NEW_TAB_GRACE)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + NEW_TAB_TIMEOUT
+        while self._tab_opening and loop.time() < deadline:
+            await asyncio.sleep(0.05)
+        self._tab_opening = False
 
     async def _leave_refused_page(self) -> None:
         """Close the page if it may not be read: redirects never pass through :meth:`_guard`."""
@@ -271,12 +301,14 @@ class BrowserAgent:
             return f"Opened {args['url']}"
         if name == "click":
             await nth(args["index"]).click(timeout=5_000)
+            await self._follow_new_tab()
             await self.page.wait_for_load_state("domcontentloaded")
             return f"Clicked element {args['index']}"
         if name == "type_text":
             await nth(args["index"]).fill(args["text"], timeout=5_000)
             if args["press_enter"]:
                 await nth(args["index"]).press("Enter")
+                await self._follow_new_tab()
                 await self.page.wait_for_load_state("domcontentloaded")
             return f"Typed into element {args['index']}"
         if name == "scroll":
@@ -303,10 +335,10 @@ class BrowserAgent:
             # A service worker could load pages without passing through the guard.
             context = await browser.new_context(service_workers="block")
             await context.route("**/*", self._guard)
-            self._refused = []
+            self._refused, self._tab_opening = [], False
             self.page = await context.new_page()
             # target="_blank" links open a new tab: follow it.
-            context.on("page", lambda new_page: setattr(self, "page", new_page))
+            context.on("page", self._switch_to)
             try:
                 if why := await self._why_refused(start_url):
                     return {

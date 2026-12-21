@@ -15,7 +15,9 @@ mypy
 
 CI runs these on Linux, Windows and macOS for Python 3.10 to 3.14, reports test coverage, and
 builds the package. The dev tools are pinned to a minor version, so a new ruff or mypy release
-cannot break CI on its own; raise the pins in a change of their own. A
+cannot break CI on its own; raise the pins in a change of their own. The tests
+marked `browser` drive a real Chromium against a local server in a job of their own; they are skipped on
+your machine until you run `pip install -e ".[browser]"` and `playwright install chromium`. A
 weekly workflow runs the `network` tests against AniList, Jikan and MangaDex, and pushing a
 `v*` tag publishes to PyPI and creates a GitHub release. See [CONTRIBUTING.md](https://github.com/HilthonTT/otakrawl/blob/main/CONTRIBUTING.md),
 [CHANGELOG.md](https://github.com/HilthonTT/otakrawl/blob/main/CHANGELOG.md) and [SECURITY.md](https://github.com/HilthonTT/otakrawl/blob/main/SECURITY.md).

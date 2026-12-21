@@ -25,6 +25,8 @@ pytest -m "not network"
 CI runs the same commands on Linux, Windows and macOS, on Python 3.10 to 3.14, and builds the
 package. Tests are laid out like `src/otakrawl`. They must not use the network: serve canned replies with `FakeFetcher` from
 `tests/conftest.py`, which also makes any real HTTP request fail the test. A check against a
+real browser goes in `tests/test_real_browser.py`, marked `browser`: it needs
+`pip install -e ".[browser]"` and `playwright install chromium`, and is skipped without them. A check against a
 live API goes in `tests/test_live.py`, marked `network`; it runs every week in the "Live APIs"
 workflow.
 

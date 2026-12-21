@@ -6,6 +6,11 @@ All notable changes to otakrawl are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `BrowserAgent` waits for the tab a click opens. Before, the model was shown the old page, and its next
+  action could land on whatever had the same number in the new tab.
+
 ## [0.1.1] - 2026-12-21
 
 ### Changed

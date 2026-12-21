@@ -74,7 +74,10 @@ packages = ["src/otakrawl"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra --strict-markers"
-markers = ["network: needs internet access (deselect with -m 'not network')"]
+markers = [
+    "network: needs internet access (deselect with -m 'not network')",
+    "browser: drives a real Chromium against a local server (skipped without Playwright and Chromium)",
+]
 
 [tool.coverage.run]
 source = ["otakrawl"]
