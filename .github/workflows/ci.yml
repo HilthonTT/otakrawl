@@ -29,7 +29,8 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: python -m pip install -e ".[dev]"
+      # With the optional packages, so that mypy checks the calls into them.
+      - run: python -m pip install -e ".[dev,ai,browser]"
       - name: ruff check
         run: ruff check --output-format=github src tests scripts
       - name: ruff format
@@ -60,8 +61,8 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: python -m pip install -e ".[dev]"
-      # Below 85% fails the job: coverage only goes one way.
-      - run: pytest -m "not network" --cov --cov-fail-under=85 --cov-report=term --cov-report=xml
+      # Raise the limit as coverage grows, so that it only goes one way.
+      - run: pytest -m "not network" --cov --cov-fail-under=90 --cov-report=term --cov-report=xml
       - name: Coverage summary
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         shell: bash

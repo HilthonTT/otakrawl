@@ -7,7 +7,7 @@ description: Run the tests, linters and type checks, and how CI and releases wor
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not network" --cov   # tests marked "network" call the live APIs; CI needs 85% coverage
+pytest -m "not network" --cov   # tests marked "network" call the live APIs; CI needs 90% coverage
 ruff check src tests scripts
 ruff format --check src tests scripts
 mypy

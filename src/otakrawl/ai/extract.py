@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
     from ..core.models import Response
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-opus-5-6"
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 #: Roughly 4 characters per token: ~100k tokens per chunk.
 MAX_CHARS_PER_CHUNK = 400_000
