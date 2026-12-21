@@ -10,6 +10,7 @@ on:
       - src/otakrawl/**
       - assets/brand/**
       - CHANGELOG.md
+      - pyproject.toml
       - scripts/gen_api.py
       - scripts/build-site.sh
       - .github/workflows/pages.yml
@@ -19,6 +20,7 @@ on:
       - src/otakrawl/**
       - assets/brand/**
       - CHANGELOG.md
+      - pyproject.toml
       - scripts/gen_api.py
       - scripts/build-site.sh
       - .github/workflows/pages.yml
@@ -42,7 +44,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python -m pip install "griffe>=1.5,<2"
+      - run: python -m pip install -e ".[docs]"
       - uses: actions/setup-node@v7
         with:
           node-version: 22
