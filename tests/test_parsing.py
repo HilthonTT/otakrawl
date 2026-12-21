@@ -426,6 +426,20 @@ def test_deeply_nested_html_keeps_all_its_content(tag: str) -> None:
     assert all(word in md for word in ("before", "deep", "[link](https://x.example/x)", "after"))
 
 
+@pytest.mark.parametrize("wrappers", range(4))
+def test_deeply_nested_tables_keep_their_content_wherever_the_limit_falls(wrappers: int) -> None:
+    tables = "<table><tbody><tr><td>" * 200
+    md = to_markdown(
+        f"<html><body>{'<div>' * wrappers}{tables}deep <a href='/x'>link</a>", "https://x.example/"
+    )
+    assert "deep [link](https://x.example/x)" in md
+
+
+def test_deeply_nested_html_keeps_what_follows_the_end_of_the_document() -> None:
+    page = Selector(f"<html><body>{'<div>' * 3000}deep</body></html><p>after</p>")
+    assert page.text.split() == ["deep", "after"]
+
+
 def test_deep_nesting_keeps_the_order_of_text_and_tails() -> None:
     body = "x"
     for n in range(400):
