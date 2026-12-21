@@ -34,6 +34,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/HilthonTT/otakrawl"
+Documentation = "https://hilthontt.github.io/otakrawl/"
 Issues = "https://github.com/HilthonTT/otakrawl/issues"
 Changelog = "https://github.com/HilthonTT/otakrawl/blob/main/CHANGELOG.md"
 
@@ -61,6 +62,10 @@ otakrawl = "otakrawl.cli:main"
 
 [tool.hatch.version]
 path = "src/otakrawl/__init__.py"
+
+# The brand art and the docs site are most of the repository and no use in a package.
+[tool.hatch.build.targets.sdist]
+exclude = ["/assets", "/site"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/otakrawl"]
