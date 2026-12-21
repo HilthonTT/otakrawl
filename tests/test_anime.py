@@ -618,6 +618,20 @@ def test_which_staff_are_authors(role: str, is_author: bool) -> None:
     assert from_anilist({"id": 1, "staff": staff})["authors"] == (["N"] if is_author else [])
 
 
+def test_user_list_keeps_entries_found_only_in_custom_lists() -> None:
+    def entry(media_id: int) -> dict[str, Any]:
+        return {"status": "CURRENT", "media": {"id": media_id, "title": {"romaji": f"T{media_id}"}}}
+
+    lists = [
+        {"isCustomList": True, "entries": [entry(1), entry(2)]},
+        {"isCustomList": True, "entries": [entry(2)]},
+        {"isCustomList": False, "entries": [entry(1)]},
+    ]
+    fetcher = FakeFetcher(lambda r: json_reply({"data": {"MediaListCollection": {"lists": lists}}}))
+    items, _ = run_spider(AniListUserListSpider("someone"), fetcher)
+    assert sorted(i["media"]["ids"]["anilist"] for i in items) == [1, 2]
+
+
 def test_anilist_queries_are_retried_after_a_timeout() -> None:
     from otakrawl.downloader import RetryMiddleware
 

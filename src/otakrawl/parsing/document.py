@@ -97,7 +97,7 @@ def join_url(base: str, href: str) -> str | None:
     must not fail the whole page.
     """
     try:
-        url = urljoin(base, href)
+        url = urljoin(base, href.strip())
         urlsplit(url)  # urljoin can pass a malformed absolute href through unchecked
     except ValueError:
         return None

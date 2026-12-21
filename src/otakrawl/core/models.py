@@ -100,7 +100,7 @@ def join_url(base: str, href: str) -> str:
     as an unclosed IPv6 bracket (``http://[oops/``), and passes others through.
     """
     try:
-        url = urljoin(base, href)
+        url = urljoin(base, href.strip())
         _ = urlsplit(url).port  # also checks the host and port
     except ValueError as exc:
         raise ValueError(f"cannot follow the malformed link {href!r} (from {base}): {exc}") from exc

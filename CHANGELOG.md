@@ -43,6 +43,11 @@ All notable changes to otakrawl are listed here. The format follows
   (`http://schema.org/TVSeries`), and absurdly nested JSON-LD is skipped.
 - AniList requests are retried after a timeout.
 - AniList staff such as "Story Editor" or "Art Assistant" are no longer listed as authors.
+- `AniListUserListSpider` includes entries that are only in a custom list.
+- `to_markdown()` puts `<dl>`, `<figure>`, `<details>` and `<address>` on lines of their own, keeps lists
+  nested inside a `<div>` and text placed directly in a `<ul>`, and keeps `<br>` and blank lines in code
+  blocks. Links around a heading, or with spaces or unbalanced brackets, are valid Markdown.
+- `Request.follow()` and `Response.follow()` ignore spaces around a link.
 
 ## [0.1.1] - 2026-12-21
 

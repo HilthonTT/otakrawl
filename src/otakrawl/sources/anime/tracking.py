@@ -123,8 +123,9 @@ def list_entry_from_anilist(entry: dict[str, Any], user: str) -> dict[str, Any]:
 class AniListUserListSpider(AniListApiSpider):
     """A user's public anime or manga list on AniList: one record per entry.
 
-    Custom lists are skipped: their entries also sit in a status list. A private
-    list or an unknown user makes AniList answer HTTP 404.
+    An entry that is also in a custom list is given once; one the user hides from the
+    status lists is taken from its custom list. A private list or an unknown user
+    makes AniList answer HTTP 404.
     """
 
     name = "anilist_list"
@@ -160,10 +161,15 @@ query ($user: String, $type: MediaType) {
 
     def _records(self, data: dict[str, Any]) -> Iterator[dict[str, Any]]:
         lists = _get(data, "data", "MediaListCollection", "lists", default=[])
-        for group in lists:
-            if not isinstance(group, dict) or group.get("isCustomList"):
-                continue
+        groups = [g for g in lists if isinstance(g, dict)]
+        groups.sort(key=lambda g: bool(g.get("isCustomList")))  # the status lists first
+        seen: set[Any] = set()
+        for group in groups:
             for entry in group.get("entries") or []:
+                media_id = _get(entry, "media", "id")
+                if group.get("isCustomList") and media_id in seen:
+                    continue
+                seen.add(media_id)
                 record = list_entry_from_anilist(entry, self.user)
                 if self.statuses is None or record["status"] in self.statuses:
                     yield record

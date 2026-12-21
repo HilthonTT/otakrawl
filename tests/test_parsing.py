@@ -416,7 +416,7 @@ def test_parse_html_replaces_lone_surrogates() -> None:
     assert Selector("<p>a" + chr(0xD83D) + "b</p>").text == "a" + chr(0xFFFD) + "b"
 
 
-@pytest.mark.parametrize("tag", ["div", "b", "blockquote", "dl><dd", "table><tr><td"])
+@pytest.mark.parametrize("tag", ["div", "b", "blockquote", "ul><li", "dl><dd", "table><tr><td"])
 def test_deeply_nested_html_keeps_all_its_content(tag: str) -> None:
     html = f"<p>before</p>{f'<{tag}>' * 3000}deep <a href='/x'>link</a><p>after</p>"
     page = Selector(html, url="https://x.example/")
@@ -461,6 +461,31 @@ def test_markdown_keeps_a_page_wrapped_in_a_form() -> None:
         "# Title\n\nAll the content of the page.\n"
     )
     assert "Search" not in to_markdown(f"<body>{search}<p>All the content of the page.</p></body>")
+
+
+@pytest.mark.parametrize(
+    ("html", "markdown"),
+    [
+        (
+            "<dl>\n <dt>Episodes</dt>\n <dd>28</dd>\n <dt>Studio</dt> <dd>Madhouse</dd></dl>",
+            "Episodes\n: 28\n\nStudio\n: Madhouse",
+        ),
+        ("<dl><div><dt>A</dt> <dd>1</dd></div><div><dt>B</dt><dd>2</dd></div></dl>", "A\n: 1\n\nB\n: 2"),
+        ("<figure>pic<figcaption>Caption</figcaption></figure>text", "pic\n\nCaption\n\ntext"),
+        ("<details><summary>More</summary>Body</details>", "More\n\nBody"),
+        ("<ul><li><div>A<ul><li>b</li><li>c</li></ul>z</div></li></ul>", "- A z\n  - b\n  - c"),
+        ("<ul><li>a</li><ul><li>b</li></ul><li>c</li></ul>", "- a\n  - b\n- c"),
+        ("<ul>x<!-- y --><li>a</li><a href='/b'>b</a><br></ul>", "- x\n- a\n- [b](https://x.example/b)"),
+        ("<pre>a<br>b\n\n\n\nc</pre>", "~~~\na\nb\n\n\n\nc\n~~~".replace("~", chr(96))),
+        ('<a href="/my file.pdf">f</a>', "[f](https://x.example/my%20file.pdf)"),
+        ('<a href="/a_(b)">f</a>', "[f](https://x.example/a_(b))"),
+        ('<a href="/a)b">f]</a>', "[f\\]](https://x.example/a%29b)"),
+        ('<a href="/x"><h3>Title</h3></a>', "### [Title](https://x.example/x)"),
+        ('<a href="/x"><h3>Title</h3><p>Text</p></a>', "[Title Text](https://x.example/x)"),
+    ],
+)
+def test_markdown_layout(html: str, markdown: str) -> None:
+    assert to_markdown(f"<body>{html}</body>", "https://x.example/") == markdown + "\n"
 
 
 def test_an_absurdly_deep_page_does_not_hang() -> None:

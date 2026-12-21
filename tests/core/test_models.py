@@ -106,3 +106,7 @@ def test_a_byte_order_mark_is_not_part_of_the_text() -> None:
     for codec in ("utf-8-sig", "utf-16"):
         response = Response("http://x/", 200, headers, '{"a": "é"}'.encode(codec), Request("http://x/"))
         assert response.json() == {"a": "é"}
+
+
+def test_follow_ignores_spaces_around_a_link() -> None:
+    assert Request("http://x/a").follow(" /b \n").url == "http://x/b"

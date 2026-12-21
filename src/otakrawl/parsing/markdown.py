@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 from lxml.html import HtmlElement
 
@@ -10,6 +11,11 @@ from .document import document_base, join_url, parse_html
 DROP_TAGS = frozenset({"script", "style", "noscript", "svg", "iframe", "button", "template"})
 #: The controls of a form that are left out when the form itself is kept.
 _CONTROL_TAGS = ("select", "textarea", "datalist")
+#: Tags that start a paragraph of their own.
+_BLOCK_TAGS = frozenset(
+    {"p", "div", "section", "article", "main", "body", "header", "footer", "nav", "aside", "address"}
+    | {"figure", "figcaption", "details", "summary", "form", "fieldset", "legend", "hgroup", "center", "li"}
+)
 #: Always boilerplate when only the main content is wanted.
 BOILERPLATE_TAGS = frozenset({"nav", "aside"})
 #: Boilerplate only at page level: inside an article, <header> holds the article title.
@@ -101,10 +107,10 @@ def to_markdown(html: str, base_url: str = "", only_main: bool = True) -> str:
     base = document_base(root, base_url)  # before clean(): <base> sits in <head>
     content = main_content(root) if only_main else root
     clean(content, only_main=only_main)
-    md = re.sub(r"\n{3,}", "\n\n", _tidy(_render(content, base))).strip()
-    return md + "\n"
+    return _tidy(_render(content, base)).strip() + "\n"
 
 
+_HEADING_TAGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 _LIST_ITEM = re.compile(r"^ *(?:-|\d+\.) ")
 _FENCE = re.compile(r"^(`{3,})")
 _BACKTICKS = re.compile(r"`+")
@@ -117,10 +123,10 @@ def _fence_for(text: str) -> str:
 
 
 def _tidy(md: str) -> str:
-    """Drop indentation that came from the HTML source.
+    """Drop indentation that came from the HTML source, and blank lines after the first.
 
     Four leading spaces would turn a paragraph into a Markdown code block. Nested
-    list items and fenced code keep their indentation.
+    list items keep their indentation, and fenced code is left as it is.
     """
     out: list[str] = []
     fence = ""  # the fence of the code block we are in, if any
@@ -132,6 +138,8 @@ def _tidy(md: str) -> str:
                 fence = match.group(1)
             else:
                 line = line.rstrip() if _LIST_ITEM.match(line) else line.strip()
+                if not line and out and not out[-1]:
+                    continue
         # Only a line of backticks alone, at least as long as the opening one, closes it.
         elif match and stripped == "`" * len(stripped) and len(stripped) >= len(fence):
             fence = ""
@@ -148,28 +156,57 @@ def _inner(el: HtmlElement, base: str, list_depth: int) -> str:
     return "".join(parts)
 
 
+def _lift_blocks(li: HtmlElement) -> list[HtmlElement]:
+    """Take the lists and code blocks out of a list item, those inside a ``<div>`` included."""
+    lifted: list[HtmlElement] = []
+    stack = list(reversed(li))
+    while stack:
+        el = stack.pop()
+        if el.tag in ("ul", "ol", "pre"):
+            lifted.append(el)
+        elif el.tag == "span" or el.tag in _BLOCK_TAGS:
+            stack.extend(reversed(el))
+    for el in lifted:
+        el.tail = " " + (el.tail or "")  # keeps the text before and after it apart
+        el.drop_tree()
+    return lifted
+
+
 def _render_list(el: HtmlElement, tag: str, base: str, list_depth: int) -> str:
     try:
         first = int(el.get("start", "1"))
     except ValueError:
         first = 1
     lines: list[str] = []
-    items = (c for c in el if getattr(c, "tag", None) == "li")
-    for n, li in enumerate(items, start=first):
+    indent = "  " * list_depth
+    n = first
+
+    def add(text: str, blocks: Iterable[HtmlElement] = ()) -> None:
+        nonlocal n
         bullet = f"{n}." if tag == "ol" else "-"
-        inline, nested = [li.text or ""], []
-        for child in li:
-            if getattr(child, "tag", None) in ("ul", "ol"):
-                nested.append(_render(child, base, list_depth + 1).strip("\n"))
-            elif getattr(child, "tag", None) == "pre":  # its line breaks matter
-                indent = "  " * list_depth + " " * (len(bullet) + 1)
-                block = _render(child, base).strip("\n")
-                nested.append("\n".join(indent + line for line in block.split("\n")))
-            elif isinstance(child.tag, str):
-                inline.append(_render(child, base, list_depth))
-            inline.append(child.tail or "")
-        lines.append(f"{'  ' * list_depth}{bullet} {' '.join(''.join(inline).split())}")
-        lines.extend(nested)
+        n += 1
+        lines.append(f"{indent}{bullet} {' '.join(text.split())}".rstrip())
+        for block in blocks:
+            if block.tag == "pre":  # its line breaks matter
+                margin = indent + " " * (len(bullet) + 1)
+                code = _render(block, base).strip("\n")
+                lines.append("\n".join(margin + line for line in code.split("\n")))
+            else:
+                lines.append(_render(block, base, list_depth + 1).strip("\n"))
+
+    if (el.text or "").strip():
+        add(el.text or "")
+    for item in el:
+        tail = item.tail or ""
+        if item.tag in ("ul", "ol"):  # invalid but common: a nested list next to the items
+            lines.append(_render(item, base, list_depth + 1).strip("\n"))
+        elif isinstance(item.tag, str):
+            blocks = _lift_blocks(item)
+            text = _inner(item, base, list_depth) if item.tag == "li" else _render(item, base, list_depth)
+            if item.tag == "li" or blocks or text.strip():  # anything but an <li> is invalid, yet content
+                add(text, blocks)
+        if tail.strip():
+            add(tail)
     return "\n\n" + "\n".join(lines) + "\n\n"
 
 
@@ -219,12 +256,65 @@ def _code_span(text: str) -> str:
     return f"{ticks}{pad}{text}{pad}{ticks}"
 
 
+def _render_definitions(el: HtmlElement, base: str, list_depth: int) -> str:
+    """A ``<dl>``: each term on a line, and each of its definitions on the next after a colon."""
+    for group in [el, *el.iterchildren("div")]:  # a <div> may group a term with its definitions
+        # The line breaks of the source would come between a term and its definition.
+        if not (group.text or "").strip():
+            group.text = None
+        for child in group:
+            if not (child.tail or "").strip():
+                child.tail = None
+    return f"\n\n{_inner(el, base, list_depth).strip()}\n\n"
+
+
+def _balanced(text: str, opening: str, closing: str) -> bool:
+    depth = 0
+    for char in text:
+        depth += (char == opening) - (char == closing)
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+def _link(text: str, url: str) -> str:
+    """``[text](url)``, with what would end either part early escaped."""
+    if not _balanced(text, "[", "]"):
+        text = text.replace("[", "\\[").replace("]", "\\]")
+    url = re.sub(r"\s", "%20", url).replace("<", "%3C").replace(">", "%3E")
+    if not _balanced(url, "(", ")"):
+        url = url.replace("(", "%28").replace(")", "%29")
+    return f"[{text}]({url})"
+
+
+def _heading_level(link: HtmlElement, text: str) -> int:
+    """The level of the heading that is all there is in ``link``, else 0.
+
+    Headings inside a link are written without their ``#``, which mean nothing there.
+    """
+    level = 0
+    for heading in list(link.iter(*_HEADING_TAGS)):
+        if " ".join(heading.text_content().split()) == text:
+            level = int(heading.tag[1])
+        heading.tag = "div"
+    return level
+
+
 def _render(el: HtmlElement, base: str, list_depth: int = 0) -> str:
     tag = el.tag.lower() if isinstance(el.tag, str) else ""
-    if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+    if tag in _HEADING_TAGS:
         return f"\n\n{'#' * int(tag[1])} {' '.join(_inner(el, base, list_depth).split())}\n\n"
-    if tag in {"p", "div", "section", "article", "main", "body", "form"}:
+    if tag in _BLOCK_TAGS:
         return f"\n\n{_inner(el, base, list_depth).strip()}\n\n"
+    if tag == "hr":
+        return "\n\n"
+    if tag == "dl":
+        return _render_definitions(el, base, list_depth)
+    if tag == "dt":
+        return f"\n\n{' '.join(_inner(el, base, list_depth).split())}\n"
+    if tag == "dd":
+        body = _inner(el, base, list_depth).strip()
+        return f"\n\n{body}\n\n" if "\n" in body else f": {body}\n"
     if tag == "br":
         return "  \n"
     # Empty ones (icon fonts use <i class="fa-...">) must not leave "**" or "``" behind.
@@ -235,24 +325,28 @@ def _render(el: HtmlElement, base: str, list_depth: int = 0) -> str:
     if tag == "code":
         return _code_span(_inner(el, base, list_depth))
     if tag == "pre":
+        for br in el.iter("br"):
+            br.tail = "\n" + (br.tail or "")
         code = el.text_content().rstrip()
         fence = "`" * max(3, len(_fence_for(code)))
         return f"\n\n{fence}\n{code}\n{fence}\n\n"
     if tag == "a":
+        level = _heading_level(el, " ".join(el.text_content().split()))
         inner = _inner(el, base, list_depth)
         text = " ".join(inner.split())
         href = el.get("href", "").strip()
-        if not text or not href or href.lower().startswith("javascript:"):
-            return _around(inner, text) if text else text
-        url = join_url(base, href)
+        if not text:
+            return text
         # A malformed link stays plain text.
-        return _around(inner, f"[{text}]({url})" if url is not None else text)
+        url = join_url(base, href) if href and not href.lower().startswith("javascript:") else None
+        link = _link(text, url) if url is not None else text
+        return f"\n\n{'#' * level} {link}\n\n" if level else _around(inner, link)
     if tag == "img":
-        src = el.get("src", "")
+        src, alt = el.get("src", "").strip(), " ".join(el.get("alt", "").split())
         if not src or src.startswith("data:"):  # inline images can be megabytes of base64
-            return el.get("alt", "")
+            return alt
         url = join_url(base, src)
-        return f"![{el.get('alt', '')}]({url})" if url is not None else el.get("alt", "")
+        return "!" + _link(alt, url) if url is not None else alt
     if tag in {"ul", "ol"}:
         return _render_list(el, tag, base, list_depth)
     if tag == "table":
