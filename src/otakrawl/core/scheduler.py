@@ -21,6 +21,8 @@ class DupeFilter:
 
     def __init__(self) -> None:
         self.seen: set[str] = set()
+        #: With a resumable job, the fingerprints added since its last checkpoint.
+        self.journal: list[str] | None = None
 
     def allow(self, request: Request) -> bool:
         """Return ``True`` (and remember it) if the request is new."""
@@ -30,7 +32,14 @@ class DupeFilter:
         if fp in self.seen:
             return False
         self.seen.add(fp)
+        if self.journal is not None:
+            self.journal.append(fp)
         return True
+
+    def take_journal(self) -> list[str]:
+        """The fingerprints added since the last call (or since journalling was turned on)."""
+        taken, self.journal = self.journal or [], []
+        return taken
 
 
 class Scheduler:

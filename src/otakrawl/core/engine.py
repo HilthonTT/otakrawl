@@ -15,7 +15,7 @@ from ..downloader.middlewares.chain import MiddlewareChain, default_middlewares
 from ..exceptions import ResponseSkipped
 from ..pipelines import Pipeline
 from ..pipelines.runner import PipelineRunner
-from .jobstate import JobState
+from .jobstate import JobState, Snapshot
 from .models import Item, Request
 from .outputs import iterate_outputs
 from .scheduler import Scheduler
@@ -48,8 +48,8 @@ class Engine:
         keep_items: Collect items for :meth:`run` to return. Turn it off for large
             crawls whose items a pipeline already writes out, to keep memory flat.
         job_dir: Folder that makes the crawl resumable. If the crawl stops early
-            (Ctrl+C, cancellation, an error), its queue and duplicate filter are
-            saved there (and every ``checkpoint_interval`` while it runs); the
+            (Ctrl+C, cancellation, an error), its queue, duplicate filter and
+            stats are saved there (and every ``checkpoint_interval`` while it runs); the
             next run with the same folder continues from that point instead of
             the start requests. A finished crawl clears it. Requests whose
             callback is not a method of the spider, or whose ``meta`` is not JSON
@@ -134,6 +134,9 @@ class Engine:
         self.progress_interval = progress_interval
         self.checkpoint_interval = checkpoint_interval
         self.job = JobState(job_dir, spider) if job_dir is not None else None
+        if self.job is not None:
+            self.scheduler.dupes.journal = []
+        self._checkpointing = asyncio.Lock()
         self.stats: Counter[str] = Counter()
         self.items: list[Item] = []
         self._cond: asyncio.Condition | None = None
@@ -250,6 +253,7 @@ class Engine:
             return False
         self.scheduler.restore(saved.requests, saved.seen, saved.scheduled)
         self._runner.restore(saved.pipelines)
+        self.stats.update(saved.stats)  # the counters cover the whole crawl, not this run only
         self.stats["resumed"] = len(saved.requests)
         log.info("Resuming %s with %d queued request(s)", self.spider.name, len(saved.requests))
         return True
@@ -279,11 +283,9 @@ class Engine:
                 if finished:
                     self.job.clear()
                 else:
-                    pending = self._pending_requests(delayed)
-                    self.job.save(
-                        pending, self.scheduler.dupes.seen, self.scheduler.scheduled, self._runner.states()
-                    )
-                    log.info("Saved %d request(s) to %s to resume later", len(pending), self.job.path)
+                    snapshot = self._snapshot(self.job, delayed)
+                    self.job.write(snapshot)
+                    log.info("Saved %d request(s) to %s to resume later", len(snapshot.rows), self.job.path)
             except Exception as exc:
                 failed("Saving the job state", exc)
         for p in self._runner.opened:
@@ -317,6 +319,22 @@ class Engine:
         # A retry whose timer just fired is queued and not yet forgotten by its timer.
         return list({id(r): r for r in everything}.values())
 
+    def _snapshot(self, job: JobState, delayed: list[Request] | None = None) -> Snapshot:
+        """The crawl as it stands, for the job to write; no ``await``, so it is consistent."""
+        if delayed is None:
+            delayed = list(self._delayed.values())
+        dupes = self.scheduler.dupes
+        return job.snapshot(
+            self._pending_requests(delayed),
+            dupes.seen,
+            self.scheduler.scheduled,
+            self._runner.states(),
+            self.stats,
+            new_seen=dupes.take_journal(),
+            # Middlewares write in the meta of requests that left the queue.
+            changed=[*self._in_flight.values(), *delayed],
+        )
+
     async def _checkpoints(self, interval: float) -> None:
         """Save the crawl's state every ``interval`` seconds until cancelled."""
         while True:
@@ -335,18 +353,20 @@ class Engine:
         saw) matches what they wrote out (``JsonLinesPipeline`` flushes in
         :meth:`Pipeline.checkpoint`). Requests in flight are saved as still to
         do: their pages are fetched again on resume. ``0`` without a ``job_dir``.
+        Only what changed since the last checkpoint is written, in a worker thread,
+        so the crawl goes on meanwhile.
         """
         if self.job is None:
             return 0
-        async with self._runner.paused():
-            for p in self.pipelines:
-                await p.checkpoint()
-            # No await from here on: one consistent snapshot.
-            pending = self._pending_requests()
-            self.job.save(pending, self.scheduler.dupes.seen, self.scheduler.scheduled, self._runner.states())
+        async with self._checkpointing:
+            async with self._runner.paused():
+                for p in self.pipelines:
+                    await p.checkpoint()
+                snapshot = self._snapshot(self.job)
+            await asyncio.to_thread(self.job.write, snapshot)
         self.stats["checkpoints"] += 1
-        log.debug("Checkpoint: saved %d request(s) to %s", len(pending), self.job.path)
-        return len(pending)
+        log.debug("Checkpoint: saved %d request(s) to %s", len(snapshot.rows), self.job.path)
+        return len(snapshot.rows)
 
     def progress(self) -> dict[str, int]:
         """Where the crawl stands now: pages, items, queued, in flight, retries waiting, errors."""
@@ -361,7 +381,7 @@ class Engine:
 
     async def _report(self, interval: float) -> None:
         """Log one progress line every ``interval`` seconds until cancelled."""
-        last_pages, last_time = 0, time.monotonic()
+        last_pages, last_time = self.stats["pages"], time.monotonic()  # not 0 in a resumed crawl
         while True:
             await asyncio.sleep(interval)
             now, p = time.monotonic(), self.progress()

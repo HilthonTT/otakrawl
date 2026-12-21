@@ -43,7 +43,7 @@ class DedupePipeline(Pipeline):
         return item
 
     def get_state(self) -> list[str]:
-        return sorted(self.seen)
+        return list(self.seen)
 
     def set_state(self, state: Any) -> None:
         self.seen.update(state or ())

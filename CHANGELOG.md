@@ -6,10 +6,17 @@ All notable changes to otakrawl are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Checkpoints of a resumable crawl write only what changed since the last one, in a worker thread, so
+  they hold up a large crawl far less. The state is now an SQLite file, `state.db`; a `state.json` saved
+  by an earlier version is still resumed.
+
 ### Fixed
 
 - `BrowserAgent` waits for the tab a click opens. Before, the model was shown the old page, and its next
   action could land on whatever had the same number in the new tab.
+- A resumed crawl continues its stats instead of counting from zero.
 
 ## [0.1.1] - 2026-12-21
 
