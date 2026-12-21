@@ -210,10 +210,16 @@ def test_a_killed_crawl_resumes_from_its_last_checkpoint(tmp_path: Path) -> None
         )
         task = asyncio.create_task(engine.run())
         await stuck.wait()
-        await asyncio.sleep(0.15)
-        assert engine.stats["checkpoints"] > 0
-        # What a kill -9 now would leave on disk.
-        on_disk = (job / "state.db").read_bytes(), out.read_text("utf-8")
+
+        async def saved(count: int) -> None:
+            while engine.stats["checkpoints"] < count:
+                await asyncio.sleep(0.01)
+
+        # Two more, however slow the disk: the first may have begun before the crawl got stuck.
+        await asyncio.wait_for(saved(engine.stats["checkpoints"] + 2), 30)
+        async with engine._checkpointing:  # not while the next one is being written
+            # What a kill -9 now would leave on disk.
+            on_disk = (job / "state.db").read_bytes(), out.read_text("utf-8")
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
