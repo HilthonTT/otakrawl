@@ -1,6 +1,8 @@
-# Push a tag such as v0.2.0 to build, publish to PyPI and create a GitHub release.
-# One-time setup: add a trusted publisher on PyPI for this repository, workflow
-# release.yml and environment "pypi" (https://docs.pypi.org/trusted-publishers/).
+# Push a tag such as v0.2.0 to build the package and create a GitHub release, with that
+# version's section of CHANGELOG.md as the notes.
+# To publish to PyPI as well, add a trusted publisher there for this repository, workflow
+# release.yml and environment "pypi" (https://docs.pypi.org/trusted-publishers/), then set the
+# repository variable PUBLISH_TO_PYPI to "true".
 name: Release
 
 on:
@@ -36,6 +38,7 @@ jobs:
 
   pypi:
     needs: build
+    if: vars.PUBLISH_TO_PYPI == 'true'
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -50,16 +53,33 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   github-release:
-    needs: pypi
+    needs: [build, pypi]
+    # Runs when the PyPI job is skipped, not when it fails.
+    if: >-
+      !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.pypi.result)
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
+      - name: Release notes from the changelog
+        run: |
+          awk -v heading="## [${GITHUB_REF_NAME#v}]" '
+            /^## / { found = index($0, heading) == 1; next }
+            found
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no notes for $GITHUB_REF_NAME"
+            exit 1
+          fi
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY"
+          --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          ${{ startsWith(github.ref_name, 'v0.') && '--prerelease' || '' }}

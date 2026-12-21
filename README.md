@@ -29,6 +29,9 @@ built on [httpx](https://www.python-httpx.org/) and [lxml](https://lxml.de/).
 > [!NOTE]
 > otakrawl is in **early alpha**: the API may change between releases.
 
+Unofficial community project. Not affiliated with, endorsed by or sponsored by Anthropic. "Claude"
+is a trademark of Anthropic.
+
 ## Install
 
 ```bash
@@ -129,7 +132,7 @@ CI runs these on Linux, Windows and macOS for Python 3.10 to 3.14, reports test 
 builds the package. The dev tools are pinned to a minor version, so a new ruff or mypy release
 cannot break CI on its own; raise the pins in a change of their own. A
 weekly workflow runs the `network` tests against AniList, Jikan and MangaDex, and pushing a
-`v*` tag publishes a release to PyPI. See [CONTRIBUTING.md](CONTRIBUTING.md),
+`v*` tag publishes a GitHub release (and to PyPI, once that is set up). See [CONTRIBUTING.md](CONTRIBUTING.md),
 [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md).
 
 ## License

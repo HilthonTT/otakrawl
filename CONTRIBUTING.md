@@ -50,8 +50,9 @@ workflow.
 1. Set `__version__` in `src/otakrawl/__init__.py` and move the "Unreleased" notes in
    `CHANGELOG.md` under the new version.
 2. Commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-3. The "Release" workflow checks the tag matches the version, builds, publishes to PyPI and
-   creates the GitHub release.
+3. The "Release" workflow checks the tag matches the version, builds, and creates the GitHub
+   release with that changelog section as the notes. It also publishes to PyPI when the repository
+   variable `PUBLISH_TO_PYPI` is `true`.
 
 By contributing you agree that your work is released under the [MIT License](LICENSE), and to
 follow the [code of conduct](CODE_OF_CONDUCT.md).

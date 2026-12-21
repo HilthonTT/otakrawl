@@ -6,6 +6,8 @@ All notable changes to otakrawl are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-21
+
 ### Fixed
 
 - Command line: `anime lookup` exits with `3` (partial results) and names the source when one failed,
