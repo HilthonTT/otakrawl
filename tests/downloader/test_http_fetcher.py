@@ -93,3 +93,29 @@ def test_repeated_set_cookie_headers_stay_apart() -> None:
     headers = _fetch(HttpFetcher(), reply).headers
     assert headers["set-cookie"].split("\n") == [v for _, v in cookies]
     assert headers["vary"] == "Accept, Cookie"
+
+
+def test_a_proxy_is_shared_with_robots_txt_and_the_browser() -> None:
+    from otakrawl.core import Engine
+    from otakrawl.downloader import BrowserFetcher, FetcherRouter, RobotsTxtMiddleware
+
+    proxy = "http://me:p%40ss@proxy.example:8080"
+    router = FetcherRouter(http=HttpFetcher(proxy=proxy))
+    robots = Engine(OneUrl(), fetcher=router).middlewares[0]
+    assert isinstance(robots, RobotsTxtMiddleware) and robots.proxy == proxy
+    assert isinstance(router.browser, BrowserFetcher)
+    assert router.browser._proxy_settings == {
+        "server": "http://proxy.example:8080",
+        "username": "me",
+        "password": "p@ss",
+    }
+    assert FetcherRouter().proxy is None
+
+
+def test_bad_connection_settings_are_refused() -> None:
+    from otakrawl.downloader import BrowserFetcher
+
+    with pytest.raises(ValueError, match="max_connections"):
+        HttpFetcher(max_connections=0)
+    with pytest.raises(ValueError, match="proxy must be a URL"):
+        BrowserFetcher(proxy="proxy.example:8080")

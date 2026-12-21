@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 from ..core.models import Request, Response, url_origin
 from ..exceptions import SelectorNotFound, TransientFetchError
@@ -41,6 +42,18 @@ def is_transient(exc: BaseException) -> bool:
     return "net::ERR_" in message and not any(e in message for e in _PERMANENT_NET_ERRORS)
 
 
+def proxy_settings(url: str) -> dict[str, str]:
+    """A proxy URL in the form Playwright wants: the credentials apart from the server."""
+    parts = urlsplit(url)
+    if not parts.scheme or not parts.hostname:
+        raise ValueError("proxy must be a URL such as http://proxy.example:8080")
+    settings = {"server": f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}"}
+    if parts.username is not None:
+        settings["username"] = unquote(parts.username)
+        settings["password"] = unquote(parts.password or "")
+    return settings
+
+
 class BrowserFetcher(BaseFetcher):
     """Renders pages in headless Chromium through Playwright (optional dependency).
 
@@ -58,6 +71,8 @@ class BrowserFetcher(BaseFetcher):
         idle_timeout_ms: Longest wait for network traffic to settle after load.
         max_open_pages: Pages rendered at once; more fetches wait for a free one,
             so that many workers cannot open enough tabs to exhaust memory.
+        proxy: URL of a proxy for every page, such as
+            ``"http://user:password@proxy.example:8080"``.
 
     The request's headers (``Authorization``, ``Cookie``...) are sent only with the
     requests the page makes to the request's own origin (the page itself, its
@@ -77,12 +92,15 @@ class BrowserFetcher(BaseFetcher):
         idle_timeout_ms: int = 10_000,
         max_open_pages: int = 4,
         selector_timeout_ms: int = 15_000,
+        proxy: str | None = None,
     ) -> None:
         self.headless = headless
         self.wait_selector = wait_selector
         self.block_resources = block_resources
         self.idle_timeout_ms = idle_timeout_ms
         self.selector_timeout_ms = selector_timeout_ms
+        self.proxy = proxy
+        self._proxy_settings = proxy_settings(proxy) if proxy is not None else None
         if max_open_pages < 1:
             raise ValueError(f"max_open_pages must be at least 1, got {max_open_pages}")
         self.max_open_pages = max_open_pages
@@ -114,7 +132,7 @@ class BrowserFetcher(BaseFetcher):
             ) from exc
         try:
             self._pw = await async_playwright().start()
-            self._browser = await self._pw.chromium.launch(headless=self.headless)
+            self._browser = await self._pw.chromium.launch(headless=self.headless, proxy=self._proxy_settings)
             self._context = await self._browser.new_context(
                 viewport={"width": 1366, "height": 900}, locale="en-US"
             )

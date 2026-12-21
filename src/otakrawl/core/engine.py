@@ -118,9 +118,14 @@ class Engine:
             allowed_domains=spider.allowed_domains,
             max_pages=settings["max_pages"],
         )
+        self.fetcher = fetcher or FetcherRouter()
         if middlewares is None:
             middlewares = default_middlewares(
-                spider.user_agent, spider.rotate_user_agents, spider.site_delays, obey_robots
+                spider.user_agent,
+                spider.rotate_user_agents,
+                spider.site_delays,
+                obey_robots,
+                proxy=getattr(self.fetcher, "proxy", None),
             )
         else:
             middlewares = list(middlewares)
@@ -129,7 +134,6 @@ class Engine:
             middlewares.insert(0, HttpCacheMiddleware(cache_dir))
         self.middlewares = middlewares
         self.pipelines = pipelines or []
-        self.fetcher = fetcher or FetcherRouter()
         self.keep_items = keep_items
         self.progress_interval = progress_interval
         self.checkpoint_interval = checkpoint_interval

@@ -26,6 +26,9 @@ TEXT_TYPES: tuple[str, ...] = (
     "application/gzip",
 )
 
+#: Idle connections kept open for reuse, at most.
+MAX_IDLE_CONNECTIONS = 100
+
 #: Default cap on a response body: 16 MiB.
 MAX_BODY_SIZE = 16 * 1024 * 1024
 
@@ -70,6 +73,13 @@ class HttpFetcher(BaseFetcher):
             :class:`~otakrawl.downloader.middlewares.RedirectMiddleware` follows them one
             hop at a time, so that robots.txt, ``allowed_domains`` and the duplicate
             filter check every hop. Turn it on to use the fetcher on its own.
+        proxy: URL of a proxy for every request, such as
+            ``"http://user:password@proxy.example:8080"``. A crawl also reads robots.txt
+            and renders pages in the browser through it, unless those were given their own
+            settings. Without it, the ``HTTP_PROXY`` and ``HTTPS_PROXY`` environment
+            variables apply, as httpx reads them. SOCKS needs ``httpx[socks]``.
+        max_connections: Connections open at once; a fetch past that waits for one, and fails
+            after ``timeout``. ``None`` = no limit: the engine's ``concurrency`` is one.
     """
 
     def __init__(
@@ -80,10 +90,24 @@ class HttpFetcher(BaseFetcher):
         allowed_types: Iterable[str] | None = TEXT_TYPES,
         follow_redirects: bool = False,
         total_timeout: float | None = 120.0,
+        proxy: str | None = None,
+        max_connections: int | None = None,
     ) -> None:
         if http2 and importlib.util.find_spec("h2") is None:
             raise ImportError('HttpFetcher(http2=True) needs the h2 package: pip install "otakrawl[http2]"')
-        self.client = httpx.AsyncClient(timeout=timeout, follow_redirects=follow_redirects, http2=http2)
+        if max_connections is not None and max_connections < 1:
+            raise ValueError(f"max_connections must be at least 1, got {max_connections}")
+        self.proxy = proxy
+        self.client = httpx.AsyncClient(
+            timeout=timeout,
+            follow_redirects=follow_redirects,
+            http2=http2,
+            proxy=proxy,
+            limits=httpx.Limits(
+                max_connections=max_connections,
+                max_keepalive_connections=min(max_connections or MAX_IDLE_CONNECTIONS, MAX_IDLE_CONNECTIONS),
+            ),
+        )
         self.max_body_size = max_body_size
         self.allowed_types = tuple(allowed_types) if allowed_types is not None else None
         self.total_timeout = total_timeout

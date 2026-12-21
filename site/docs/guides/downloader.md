@@ -22,7 +22,7 @@ requests to other sites wait.
 
 All fetchers implement `BaseFetcher`: `await fetch(request) -> Response` and `await close()`.
 
-- **`HttpFetcher(timeout=30.0, http2=False, max_body_size=16 MiB, allowed_types=TEXT_TYPES, follow_redirects=False, total_timeout=120.0)`**:
+- **`HttpFetcher(timeout=30.0, http2=False, max_body_size=16 MiB, allowed_types=TEXT_TYPES, follow_redirects=False, total_timeout=120.0, proxy=None, max_connections=None)`**:
   a pooled `httpx.AsyncClient`. Fast, no JavaScript. It returns redirects as they are, for
   `RedirectMiddleware` to follow; pass `follow_redirects=True` to use it outside a crawl. Bodies are streamed, so a response over
   `max_body_size`, or of a media type outside `allowed_types` (shell patterns; by default text,
@@ -33,7 +33,11 @@ All fetchers implement `BaseFetcher`: `await fetch(request) -> Response` and `aw
   longer than `total_timeout` seconds in all (a server sending a trickle of bytes) raises
   `TransientFetchError`, which `RetryMiddleware` retries. Repeated response headers are joined
   with `", "`, except `Set-Cookie`, joined with a newline so that each cookie stays whole.
-- **`BrowserFetcher(headless=True, wait_selector=None, block_resources=True, idle_timeout_ms=10_000, max_open_pages=4, selector_timeout_ms=15_000)`**:
+  `proxy="http://user:password@proxy.example:8080"` sends every request through a proxy; in a crawl,
+  robots.txt and the pages rendered in the browser go through it too. Without it, the `HTTP_PROXY` and
+  `HTTPS_PROXY` environment variables apply. `max_connections` caps the open connections, which
+  are otherwise limited only by the engine's `concurrency`.
+- **`BrowserFetcher(headless=True, wait_selector=None, block_resources=True, idle_timeout_ms=10_000, max_open_pages=4, selector_timeout_ms=15_000, proxy=None)`**:
   renders pages in headless Chromium through Playwright, at most `max_open_pages` at once. Images,
   media and fonts are skipped by default; `wait_selector` waits for an element before the page
   counts as ready, and raises `SelectorNotFound` (not retried) if it does not appear within
@@ -72,7 +76,7 @@ Built in:
   `DEFAULT_USER_AGENT` (`otakrawl/<version> (+https://github.com/HilthonTT/otakrawl)`), so site
   owners can see who is crawling. `rotate=True` (or `rotate_user_agents = True` on a spider) picks
   a common browser identity per request instead; use it only where the site allows it.
-- **`RobotsTxtMiddleware(agent="*", unreachable_retry=300.0, max_age=86400.0, robots_retries=3, robots_retry_delay=5.0, max_sites=10000)`**: downloads each
+- **`RobotsTxtMiddleware(agent="*", unreachable_retry=300.0, max_age=86400.0, robots_retries=3, robots_retry_delay=5.0, max_sites=10000, proxy=None)`**: downloads each
   site's `robots.txt` once per `max_age` seconds (24 hours, the most RFC 9309 allows), with the
   crawler's User-Agent, and answers disallowed requests with a synthetic `403` and
   `meta["robots_blocked"] = True`, without contacting the site. `Content-Signal` lines (such as

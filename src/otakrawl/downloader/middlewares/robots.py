@@ -71,6 +71,8 @@ class RobotsTxtMiddleware(BaseMiddleware):
         robots_retry_delay: Seconds before the first of those retries.
         max_sites: Sites whose robots.txt is remembered; beyond that, the least
             recently used are forgotten (and fetched again if needed).
+        proxy: URL of a proxy to fetch robots.txt through. The engine's default stack
+            uses the proxy of its HTTP fetcher.
     """
 
     def __init__(
@@ -81,6 +83,7 @@ class RobotsTxtMiddleware(BaseMiddleware):
         robots_retries: int = 3,
         robots_retry_delay: float = 5.0,
         max_sites: int = 10_000,
+        proxy: str | None = None,
     ) -> None:
         self.agent = agent
         self.unreachable_retry = unreachable_retry
@@ -88,6 +91,7 @@ class RobotsTxtMiddleware(BaseMiddleware):
         self.robots_retries = robots_retries
         self.robots_retry_delay = robots_retry_delay
         self.max_sites = max_sites
+        self.proxy = proxy
         self._sites: OrderedDict[str, _Site] = OrderedDict()
         self._client: httpx.AsyncClient | None = None
 
@@ -97,7 +101,11 @@ class RobotsTxtMiddleware(BaseMiddleware):
             agent = self.agent if self.agent != "*" else DEFAULT_USER_AGENT
             # RFC 9309 asks crawlers to follow at least five redirects.
             self._client = httpx.AsyncClient(
-                timeout=10, follow_redirects=True, max_redirects=5, headers={"User-Agent": agent}
+                timeout=10,
+                follow_redirects=True,
+                max_redirects=5,
+                headers={"User-Agent": agent},
+                proxy=self.proxy,
             )
         return self._client
 

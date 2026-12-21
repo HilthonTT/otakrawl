@@ -12,7 +12,11 @@ from .throttle import AutoThrottleMiddleware
 
 
 def default_middlewares(
-    user_agent: str | None, rotate_user_agents: bool, site_delays: dict[str, float], obey_robots: bool
+    user_agent: str | None,
+    rotate_user_agents: bool,
+    site_delays: dict[str, float],
+    obey_robots: bool,
+    proxy: str | None = None,
 ) -> list[BaseMiddleware]:
     """The stack an engine uses when it is given none."""
     middlewares: list[BaseMiddleware] = [
@@ -23,7 +27,7 @@ def default_middlewares(
     ]
     if obey_robots:
         # Rules for the bot's own name apply to it, not only the "*" group.
-        middlewares.insert(0, RobotsTxtMiddleware(agent=user_agent or DEFAULT_USER_AGENT))
+        middlewares.insert(0, RobotsTxtMiddleware(agent=user_agent or DEFAULT_USER_AGENT, proxy=proxy))
     return middlewares
 
 

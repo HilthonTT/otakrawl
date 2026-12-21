@@ -25,7 +25,7 @@ class FetcherRouter(BaseFetcher):
     Args:
         http: Fetcher for ordinary requests; defaults to :class:`HttpFetcher`.
         browser: Fetcher for ``fetcher="browser"`` requests and escalation; defaults to
-            :class:`BrowserFetcher`, created on first use.
+            :class:`BrowserFetcher`, created on first use with the proxy of ``http``.
         auto_escalate: Fetch blocked-looking pages again in the browser.
         max_failed_escalations: After this many escalations in a row to one origin
             that did not help (the browser failed, or was blocked too), that origin is
@@ -80,10 +80,15 @@ class FetcherRouter(BaseFetcher):
             )
 
     @property
+    def proxy(self) -> str | None:
+        """The proxy of the HTTP fetcher, if it has one."""
+        return getattr(self.http, "proxy", None)
+
+    @property
     def browser(self) -> BaseFetcher:
         """The browser fetcher, created on first use."""
         if self._browser is None:
-            self._browser = BrowserFetcher()
+            self._browser = BrowserFetcher(proxy=self.proxy)
         return self._browser
 
     @classmethod

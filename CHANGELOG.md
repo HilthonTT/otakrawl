@@ -6,6 +6,12 @@ All notable changes to otakrawl are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `HttpFetcher(proxy=...)` sends a crawl through a proxy: its requests, robots.txt and the pages
+  rendered in the browser. `BrowserFetcher` and `RobotsTxtMiddleware` take a `proxy` of their own too.
+- `HttpFetcher(max_connections=...)` caps the open connections.
+
 ### Changed
 
 - Checkpoints of a resumable crawl write only what changed since the last one, in a worker thread, so
@@ -17,6 +23,8 @@ All notable changes to otakrawl are listed here. The format follows
 - `BrowserAgent` waits for the tab a click opens. Before, the model was shown the old page, and its next
   action could land on whatever had the same number in the new tab.
 - A resumed crawl continues its stats instead of counting from zero.
+- `Engine(concurrency=...)` above 100 is no longer held back by a limit of 100 open connections, which
+  could end in timeouts.
 
 ## [0.1.1] - 2026-12-21
 

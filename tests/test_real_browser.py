@@ -18,8 +18,8 @@ from typing import Any
 import pytest
 
 from otakrawl.ai.agent import BrowserAgent
-from otakrawl.core import Request, Response
-from otakrawl.downloader import BrowserFetcher
+from otakrawl.core import Engine, Request, Response, Spider
+from otakrawl.downloader import BrowserFetcher, FetcherRouter, HttpFetcher
 from otakrawl.exceptions import SelectorNotFound
 
 pytestmark = pytest.mark.browser
@@ -42,10 +42,10 @@ LINKS = {"next": 0, "private": 1, "away": 2, "hop": 3, "new tab": 4, "search": 5
 
 
 class Site:
-    """The server: 127.0.0.1 and localhost are two sites to a browser."""
+    """The server: 127.0.0.1 and localhost are two sites to a browser. It also acts as a proxy."""
 
     def __init__(self) -> None:
-        #: (path, lower-cased headers) of each request.
+        #: (path or, asked as a proxy, whole URL; lower-cased headers) of each request.
         self.requests: list[tuple[str, dict[str, str]]] = []
         #: Seconds /next takes to answer.
         self.delay = 0.0
@@ -54,7 +54,7 @@ class Site:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 site.requests.append((self.path, {k.lower(): v for k, v in self.headers.items()}))
-                path = self.path.partition("?")[0]
+                path = "/" + self.path.split("://", 1)[-1].partition("/")[2].partition("?")[0]
                 if path == "/next":
                     time.sleep(site.delay)
                 if path == "/hop":
@@ -207,3 +207,23 @@ def test_the_fetcher_renders_scripts_and_keeps_headers_on_the_origin(site: Site)
 def test_a_selector_that_never_appears(site: Site) -> None:
     with pytest.raises(SelectorNotFound):
         fetch(BrowserFetcher(wait_selector=".never", selector_timeout_ms=200), Request(site.url + "/"))
+
+
+def test_a_crawl_sends_everything_through_the_proxy(site: Site) -> None:
+    """robots.txt, the HTTP fetch and the browser: a host that does not exist proves it."""
+
+    class Both(Spider):
+        def start_requests(self) -> Iterator[Request]:
+            yield Request("http://site.invalid/next")
+            yield Request("http://site.invalid/script", fetcher="browser")
+
+        def parse(self, response: Response) -> Any:
+            yield {"url": response.url, "late": response.css(".late").get()}
+
+    fetcher = FetcherRouter(http=HttpFetcher(proxy=site.url))
+    items = asyncio.run(Engine(Both(), fetcher=fetcher).run())
+    assert {i["url"]: i["late"] for i in items} == {
+        "http://site.invalid/next": None,
+        "http://site.invalid/script": "rendered",
+    }
+    assert {f"http://site.invalid/{p}" for p in ("robots.txt", "next", "script", "app.js")} <= set(site.paths)
