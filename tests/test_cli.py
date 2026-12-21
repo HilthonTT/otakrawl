@@ -328,3 +328,17 @@ def test_a_failed_page_gives_partial_results(
     code, _, _ = run_cli(capsys, *command, "-o", str(target))
     assert code == cli.EXIT_PARTIAL
     assert json.loads(target.read_text("utf-8"))["title"] == "X"
+
+
+def test_output_with_a_lone_surrogate_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    title = "cut " + chr(0xD83D)
+
+    async def found(*args: Any, **kwargs: Any) -> LookupResult:
+        return LookupResult(records=[{"title": title}])
+
+    monkeypatch.setattr(commands, "lookup_sources", found)
+    out = tmp_path / "out.jsonl"
+    assert run_cli(capsys, "anime", "lookup", "x", "-o", str(out))[0] == cli.EXIT_OK
+    assert json.loads(out.read_text("utf-8")) == {"title": title}

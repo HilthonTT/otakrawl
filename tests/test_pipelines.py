@@ -128,3 +128,22 @@ def test_json_lines_flushes_on_a_timer(tmp_path: Path) -> None:
         return text
 
     assert asyncio.run(go()) == '{"n": 1}\n'
+
+
+def test_json_lines_writes_text_that_has_no_utf8_form(tmp_path: Path) -> None:
+    from otakrawl.pipelines import JsonLinesPipeline
+
+    out = tmp_path / "out.jsonl"
+    records = [{"t": "é"}, {"t": "cut " + chr(0xD83D)}, {"t": "last"}]
+
+    async def write() -> None:
+        pipe = JsonLinesPipeline(out, flush_every=3, flush_interval=0)
+        await pipe.open()
+        for record in records:
+            await pipe.process_item(Item(record))
+        await pipe.close()
+
+    asyncio.run(write())
+    lines = out.read_text("utf-8").splitlines()
+    assert [json.loads(line) for line in lines] == records
+    assert "é" in lines[0]  # only the odd line is escaped

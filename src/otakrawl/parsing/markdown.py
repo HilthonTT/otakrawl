@@ -7,7 +7,9 @@ from lxml.html import HtmlElement
 from .document import document_base, join_url, parse_html
 
 #: Never useful to a reader or a model.
-DROP_TAGS = frozenset({"script", "style", "noscript", "svg", "iframe", "form", "button", "template"})
+DROP_TAGS = frozenset({"script", "style", "noscript", "svg", "iframe", "button", "template"})
+#: The controls of a form that are left out when the form itself is kept.
+_CONTROL_TAGS = ("select", "textarea", "datalist")
 #: Always boilerplate when only the main content is wanted.
 BOILERPLATE_TAGS = frozenset({"nav", "aside"})
 #: Boilerplate only at page level: inside an article, <header> holds the article title.
@@ -64,6 +66,29 @@ def clean(root: HtmlElement, only_main: bool = True) -> None:
         # drop_tree keeps the tail text; never drop the content root itself.
         if drop and el is not root and el.getparent() is not None:
             el.drop_tree()
+    _clean_forms(root)
+
+
+def _text_length(el: HtmlElement) -> int:
+    return sum(len(t.strip()) for t in el.itertext())
+
+
+def _clean_forms(root: HtmlElement) -> None:
+    """Remove search boxes, comment forms and the like, but keep a form that holds the page.
+
+    ASP.NET Web Forms wraps every page in one ``<form>``. A form with at least half of
+    the text is taken for such a wrapper, and loses only its controls.
+    """
+    forms = list(root.iter("form"))
+    if not forms:
+        return
+    total = _text_length(root)
+    for form in forms:
+        if form is not root and _text_length(form) * 2 < total:
+            form.drop_tree()
+        else:
+            for control in list(form.iter(*_CONTROL_TAGS)):
+                control.drop_tree()
 
 
 def to_markdown(html: str, base_url: str = "", only_main: bool = True) -> str:
@@ -198,7 +223,7 @@ def _render(el: HtmlElement, base: str, list_depth: int = 0) -> str:
     tag = el.tag.lower() if isinstance(el.tag, str) else ""
     if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
         return f"\n\n{'#' * int(tag[1])} {' '.join(_inner(el, base, list_depth).split())}\n\n"
-    if tag in {"p", "div", "section", "article", "main", "body"}:
+    if tag in {"p", "div", "section", "article", "main", "body", "form"}:
         return f"\n\n{_inner(el, base, list_depth).strip()}\n\n"
     if tag == "br":
         return "  \n"

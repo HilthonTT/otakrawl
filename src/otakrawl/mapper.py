@@ -167,7 +167,7 @@ class _Sitemaps:
                     # Read decoded: a Content-Encoding is undone as the bytes arrive, under the cap.
                     content, cut = await read_capped(r, MAX_SITEMAP_SIZE)
                     final = str(r.url)
-        except httpx.HTTPError:
+        except (httpx.HTTPError, httpx.InvalidURL):  # InvalidURL: a <loc> with a bad port or a line break
             return None
         if cut:
             log.warning("Sitemap %s is over %d bytes: skipped", url, MAX_SITEMAP_SIZE)

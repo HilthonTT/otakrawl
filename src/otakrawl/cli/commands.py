@@ -16,6 +16,7 @@ from ..core.models import Response
 from ..core.spider import Spider
 from ..mapper import map_site
 from ..parsing.markdown import to_markdown
+from ..pipelines.json_lines import json_line
 from ..sources.anime.spiders import AniListSpider, lookup_sources
 from ..sources.anime.spiders.search import crawl_problems
 from ..sources.anime.tracking import AiringScheduleSpider, AniListUserListSpider, MangaDexChapterSpider
@@ -50,7 +51,7 @@ class _PageSpider(Spider):
 
 
 def _jsonl(records: Iterable[dict[str, Any]]) -> str:
-    return "".join(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in records)
+    return "".join(json_line(r) for r in records)
 
 
 def _why_empty(stats: Counter[str]) -> str:

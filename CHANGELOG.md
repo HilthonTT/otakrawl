@@ -27,6 +27,13 @@ All notable changes to otakrawl are listed here. The format follows
 - A resumed crawl continues its stats instead of counting from zero.
 - `Engine(concurrency=...)` above 100 is no longer held back by a limit of 100 open connections, which
   could end in timeouts.
+- `merge_media()` and `lookup()` no longer merge two works of one source that share a title and year,
+  such as a manga and its light novel. The second one's ID was lost.
+- `to_markdown()`, and so `AIExtractor`, keep a page that is wrapped in one `<form>`, as ASP.NET pages
+  are, instead of returning nothing.
+- One item holding a lone surrogate (half of an emoji) no longer makes `JsonLinesPipeline` lose the rest
+  of its batch, or the command line lose all its results.
+- A malformed sitemap URL (a bad port, a line break) no longer fails the whole `map_site()` call.
 
 ## [0.1.1] - 2026-12-21
 

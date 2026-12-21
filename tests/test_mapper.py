@@ -233,3 +233,16 @@ def test_every_member_of_a_gzip_file_is_read() -> None:
     assert mapper._gunzip(gzip.compress(b"<a/>") + gzip.compress(b"<b/>"), 100) == b"<a/><b/>"
     assert mapper._gunzip(gzip.compress(b"<a/>") + b"\0\0", 100) == b"<a/>"  # padding
     assert mapper._gunzip(gzip.compress(b"x" * 60) + gzip.compress(b"y" * 60), 100) is None  # too large
+
+
+@pytest.mark.parametrize("bad", ["https://site.example:abc/x.xml", "https://site.example/a\nb.xml"])
+def test_a_malformed_sitemap_url_does_not_fail_the_map(monkeypatch: pytest.MonkeyPatch, bad: str) -> None:
+    index = f"<sitemapindex><sitemap><loc>{bad}</loc></sitemap><sitemap><loc>https://site.example/good.xml</loc></sitemap></sitemapindex>"
+    _site(
+        monkeypatch,
+        {
+            "https://site.example/sitemap.xml": index.encode(),
+            "https://site.example/good.xml": b"<urlset><url><loc>https://site.example/p</loc></url></urlset>",
+        },
+    )
+    assert _map() == ["https://site.example/p"]

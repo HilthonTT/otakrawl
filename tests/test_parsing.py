@@ -406,3 +406,12 @@ def test_dirty_store_is_flushed_after_its_last_reference_is_gone(tmp_path: Path)
 
     asyncio.run(crawl())
     assert path.exists()
+
+
+def test_markdown_keeps_a_page_wrapped_in_a_form() -> None:
+    search = '<form><input name="q"><label>Search</label></form>'
+    page = "<h1>Title</h1><p>All the content of the page.</p><select><option>EUR</option></select>"
+    assert to_markdown(f"<body><form id='aspnetForm'>{page}</form></body>") == (
+        "# Title\n\nAll the content of the page.\n"
+    )
+    assert "Search" not in to_markdown(f"<body>{search}<p>All the content of the page.</p></body>")

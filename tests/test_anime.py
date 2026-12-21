@@ -534,3 +534,36 @@ def test_structured_record_url_and_default_rating_scale() -> None:
     ten = {"@type": "TVSeries", "name": "F", "aggregateRating": {"ratingValue": "8.7"}}
     ten_record = from_structured({"json_ld": [ten]}, page)
     assert ten_record is not None and ten_record["score"] == 87
+
+
+# --- records that must stay apart---------------------------------
+
+
+def _manga(anilist_id: int, **values: Any) -> dict[str, Any]:
+    media = {"id": anilist_id, "type": "MANGA", "title": {"romaji": "86"}, "startDate": {"year": 2018}}
+    return from_anilist({**media, **values})
+
+
+def test_two_works_of_one_source_are_not_merged_for_their_title() -> None:
+    manga, novel = _manga(1, format="MANGA"), _manga(2, format="NOVEL")
+    merged = merge_media([manga, novel])
+    assert [r["ids"] for r in merged] == [{"anilist": 1}, {"anilist": 2}]
+    assert merge_media(merged) == merged
+
+
+def test_a_title_match_does_not_join_two_works_through_a_third_record() -> None:
+    web = from_structured(
+        {"json_ld": [{"@type": "Book", "name": "86", "datePublished": "2018"}]}, "https://x/"
+    )
+    assert web is not None
+    for records in ([web, _manga(1), _manga(2)], [_manga(1), _manga(2), web], [_manga(1), web, _manga(2)]):
+        merged = merge_media(records)
+        assert sorted(r["ids"]["anilist"] for r in merged) == [1, 2]
+
+
+def test_a_shared_id_outweighs_a_wrong_link() -> None:
+    linked = from_mangadex(
+        {"id": "md", "attributes": {"title": {"en": "Other"}, "links": {"al": "1", "mal": "999"}}}
+    )
+    merged = merge_media([_manga(1, idMal=100), linked])
+    assert len(merged) == 1 and merged[0]["ids"] == {"anilist": 1, "mal": 100, "mangadex": "md"}

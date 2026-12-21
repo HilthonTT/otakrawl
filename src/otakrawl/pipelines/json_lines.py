@@ -5,12 +5,26 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from ..core.models import Item
 from .base import Pipeline
 
 log = logging.getLogger(__name__)
+
+
+def json_line(record: Any) -> str:
+    """``record`` as one line of JSON, which can always be written as UTF-8.
+
+    A lone surrogate (half of an emoji cut in two, say) has no UTF-8 form: a record
+    holding one is written with ``\\u`` escapes, which read back as the same text.
+    """
+    line = json.dumps(record, ensure_ascii=False, default=str)
+    try:
+        line.encode("utf-8")
+    except UnicodeEncodeError:
+        line = json.dumps(record, default=str)
+    return line + "\n"
 
 
 class JsonLinesPipeline(Pipeline):
@@ -80,7 +94,7 @@ class JsonLinesPipeline(Pipeline):
             raise RuntimeError("JsonLinesPipeline.open() was not called")
         if not self._buffer:
             self._last_flush = time.monotonic()  # the age of a batch counts from its first line
-        self._buffer.append(json.dumps(item, ensure_ascii=False, default=str) + "\n")
+        self._buffer.append(json_line(item))
         due = time.monotonic() - self._last_flush >= self.flush_interval
         if len(self._buffer) >= self.flush_every or due:
             await self._flush()

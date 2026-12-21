@@ -32,14 +32,14 @@ def _output_problem(path: str) -> str | None:
 def _write(text: str, path: str | None) -> None:
     """UTF-8 always: titles are often Japanese, and a Windows pipe defaults to a code page."""
     if path:
-        Path(path).write_text(text, encoding="utf-8")
+        Path(path).write_text(text, encoding="utf-8", errors="replace")
         return
     buffer = getattr(sys.stdout, "buffer", None)
     if buffer is None:  # replaced by a text-only stream, e.g. in tests
         sys.stdout.write(text)
         return
     sys.stdout.flush()
-    buffer.write(text.encode("utf-8"))
+    buffer.write(text.encode("utf-8", errors="replace"))
     buffer.flush()
 
 
