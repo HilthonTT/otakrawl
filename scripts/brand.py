@@ -47,8 +47,9 @@ class Glyphs:
         self.gs = font.getGlyphSet()
 
     def run(self, text: str, size: float, x: float, y: float, tracking: float = 0.0) -> list[dict]:
-        """Lay ``text`` out on a baseline at ``y``; returns ``{d, box, cx, cy}`` per glyph."""
+        """Lay ``text`` out on a baseline at ``y``; returns ``{ch, size, d, hole, box, cx, cy}`` per glyph."""
         from fontTools.pens.boundsPen import BoundsPen
+        from fontTools.pens.recordingPen import DecomposingRecordingPen
         from fontTools.pens.svgPathPen import SVGPathPen
         from fontTools.pens.transformPen import TransformPen
 
@@ -62,9 +63,26 @@ class Glyphs:
             glyph.draw(TransformPen(bounds, (s, 0, 0, -s, x, y)))
             if bounds.bounds:
                 x0, y0, x1, y1 = bounds.bounds
+                # A counter is a contour that sits inside the widest one, as in ``o``, ``a`` and ``ロ``.
+                rec = DecomposingRecordingPen(self.gs)
+                glyph.draw(TransformPen(rec, (s, 0, 0, -s, x, y)))
+                boxes: list[list[tuple[float, float]]] = []
+                for op, args in rec.value:
+                    if op == "moveTo":
+                        boxes.append([])
+                    boxes[-1].extend(p for p in args if p)
+                boxes = [[(min(a), max(a)) for a in zip(*pts, strict=True)] for pts in boxes]
+                paths = ["M" + p for p in pen.getCommands().split("M")[1:]]
+                (ox, oy), hole = max(boxes, key=lambda b: b[0][1] - b[0][0]), None
+                for path, (hx, hy) in zip(paths, boxes, strict=True):
+                    if ox[0] < hx[0] and hx[1] < ox[1] and oy[0] < hy[0] and hy[1] < oy[1]:
+                        hole = {"d": path, "cx": sum(hx) / 2, "cy": sum(hy) / 2}
                 out.append(
                     {
+                        "ch": ch,
+                        "size": size,
                         "d": pen.getCommands(),
+                        "hole": hole,
                         "box": (x0, y0, x1, y1),
                         "cx": (x0 + x1) / 2,
                         "cy": (y0 + y1) / 2,
@@ -110,14 +128,22 @@ def inked(
     fill: str = FILL,
     edge: str = LINE,
     deep: str = DEPTH,
+    counter: str = DEPTH,
     tone: bool = True,
     shine: bool = True,
 ) -> str:
     """Ink shadow and outline, a white keyline, then the pink letters with depth, screentone and shine."""
 
+    def hole(g: dict) -> str:
+        """The strokes half fill a counter, so it is painted back clean under the letter's fill."""
+        if not g["hole"]:
+            return ""
+        return f'<path d="{g["hole"]["d"]}" fill="{counter}" stroke="{edge}" stroke-width="{line}" {J}/>'
+
     def each(fmt: str) -> str:
         return "".join(
-            f'<g transform="translate(0 {dy}) rotate({r} {g["cx"]:.1f} {g["cy"]:.1f})">{fmt.format(d=g["d"])}</g>'
+            f'<g transform="translate(0 {dy}) rotate({r} {g["cx"]:.1f} {g["cy"]:.1f})">'
+            f"{fmt.format(d=g['d'], hole=hole(g))}</g>"
             for g, (r, dy) in zip(glyphs, moves, strict=False)
         )
 
@@ -131,25 +157,47 @@ def inked(
         each(
             f'<path d="{{d}}" fill="{deep}" stroke="{deep}" stroke-width="{line}" {J} transform="translate(0 {depth})"/>'
             f'<path d="{{d}}" fill="{edge}" stroke="{edge}" stroke-width="{line}" {J}/>'
-            f'<path d="{{d}}" fill="{fill}"/>'
+            f'{{hole}}<path d="{{d}}" fill="{fill}"/>'
             + ('<path d="{d}" fill="url(#tone)" mask="url(#lower)" opacity="0.55"/>' if tone else "")
         ),
     ]
     if shine:
-        marks = []
-        for g, (r, dy) in zip(glyphs, moves, strict=False):
-            x0, y0, x1, y1 = g["box"]
-            w, h = x1 - x0, y1 - y0
-            x, y = x0 + min(w, h) * 0.24, y0 + min(w, h) * 0.30
-            k = min(w, h) * 0.16
-            marks.append(
-                f'<g transform="translate(0 {dy}) rotate({r} {g["cx"]:.1f} {g["cy"]:.1f})">'
-                f'<path d="M{x:.1f} {y + k:.1f} Q{x:.1f} {y:.1f} {x + k:.1f} {y - k * 0.35:.1f}" fill="none" '
-                f'stroke="{GLOSS}" stroke-width="{max(5, line * 0.45):.1f}" stroke-linecap="round"/>'
-                f'<circle cx="{x - k * 0.05:.1f}" cy="{y + k * 1.55:.1f}" r="{max(2.6, line * 0.24):.1f}" fill="{GLOSS}"/></g>'
+        out.append(
+            "".join(
+                f'<g transform="translate(0 {dy}) rotate({r} {g["cx"]:.1f} {g["cy"]:.1f})">{gloss(g)}</g>'
+                for g, (r, dy) in zip(glyphs, moves, strict=False)
             )
-        out.append("".join(marks))
+        )
     return "\n".join(out)
+
+
+# Highlights on straight strokes: start, end and dot, in ems from the glyph's top-left corner.
+STEMS = {
+    "t": ((0.140, 0.085), (0.140, 0.155), (0.140, 0.215)),
+    "k": ((0.058, 0.085), (0.058, 0.230), (0.058, 0.290)),
+    "r": ((0.058, 0.085), (0.058, 0.165), (0.058, 0.225)),
+    "w": ((0.062, 0.085), (0.105, 0.190), (0.127, 0.245)),
+    "l": ((0.058, 0.085), (0.058, 0.300), (0.058, 0.360)),
+}
+
+
+def gloss(g: dict) -> str:
+    """A highlight and a dot that follow the stroke: round the bowl, or down the stem."""
+    em = g["size"]
+    if g["hole"]:
+        cx, cy, r = g["hole"]["cx"], g["hole"]["cy"], em * 0.190
+        (ax, ay), (bx, by), (dx, dy) = (
+            (cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))) for a in (198, 252, 179)
+        )
+        path = f"M{ax:.1f} {ay:.1f} A{r:.1f} {r:.1f} 0 0 1 {bx:.1f} {by:.1f}"
+    else:
+        x0, y0 = g["box"][:2]
+        (ax, ay), (bx, by), (dx, dy) = ((x0 + x * em, y0 + y * em) for x, y in STEMS[g["ch"]])
+        path = f"M{ax:.1f} {ay:.1f} L{bx:.1f} {by:.1f}"
+    return (
+        f'<path d="{path}" fill="none" stroke="{GLOSS}" stroke-width="{em * 0.038:.1f}" stroke-linecap="round"/>'
+        f'<circle cx="{dx:.1f}" cy="{dy:.1f}" r="{em * 0.019:.1f}" fill="{GLOSS}"/>'
+    )
 
 
 def ticks(x: float, y: float, s: float) -> str:
@@ -201,38 +249,44 @@ def web(cx: float, cy: float, r: float, spokes: int = 8, rings: int = 3, rot: fl
     return " ".join(d)
 
 
-def spider(
-    cx: float, cy: float, s: float, body: str = DEPTH, eye: str = "#ffffff", blush: str | None = FILL
-) -> str:
-    """A small round spider with eight bent legs, cat ears, two shiny eyes and (optionally) blush."""
+def spider(cx: float, cy: float, s: float) -> str:
+    """A chibi spider: one round body with eight bent legs, cat ears, big eyes and blush."""
     legs = []
     for side in (-1, 1):
-        for i, (ang, bend) in enumerate(((-40, -30), (-10, -14), (15, 10), (40, 28))):
-            a = math.radians(ang)
-            kx = cx + side * 26 * s * math.cos(a)
-            ky = cy + 26 * s * math.sin(a) - 12 * s
-            fx = cx + side * (40 + 3 * i) * s * math.cos(a)
-            fy = cy + 40 * s * math.sin(a) + bend * s * 0.3 + 10 * s
-            legs.append(f"M{cx:.1f} {cy:.1f} Q{kx:.1f} {ky:.1f} {fx:.1f} {fy:.1f}")
-    return (
-        f'<path d="{" ".join(legs)}" fill="none" stroke="{body}" stroke-width="{6 * s:.1f}" stroke-linecap="round"/>'
-        f'<ellipse cx="{cx:.1f}" cy="{cy + 6 * s:.1f}" rx="{20 * s:.1f}" ry="{18 * s:.1f}" fill="{body}"/>'
-        f'<circle cx="{cx:.1f}" cy="{cy - 12 * s:.1f}" r="{13 * s:.1f}" fill="{body}"/>'
-        # Cat ears: the otaku touch.
-        f'<path d="M{cx - 12 * s:.1f} {cy - 17 * s:.1f} L{cx - 15 * s:.1f} {cy - 33 * s:.1f} L{cx - 3 * s:.1f} {cy - 24 * s:.1f} Z '
-        f'M{cx + 12 * s:.1f} {cy - 17 * s:.1f} L{cx + 15 * s:.1f} {cy - 33 * s:.1f} L{cx + 3 * s:.1f} {cy - 24 * s:.1f} Z" '
-        f'fill="{body}" stroke="{body}" stroke-width="{2 * s:.1f}" stroke-linejoin="round"/>'
-        f'<circle cx="{cx - 5 * s:.1f}" cy="{cy - 14 * s:.1f}" r="{4 * s:.1f}" fill="{eye}"/>'
-        f'<circle cx="{cx + 5 * s:.1f}" cy="{cy - 14 * s:.1f}" r="{4 * s:.1f}" fill="{eye}"/>'
-        f'<path d="M{cx - 9 * s:.1f} {cy + 2 * s:.1f} q{4 * s:.1f} {-6 * s:.1f} {9 * s:.1f} {-6 * s:.1f}" '
-        f'fill="none" stroke="#ffffff" stroke-width="{3 * s:.1f}" stroke-linecap="round" opacity="0.6"/>'
-        + (
-            f'<ellipse cx="{cx - 9 * s:.1f}" cy="{cy - 7 * s:.1f}" rx="{3.2 * s:.1f}" ry="{2 * s:.1f}" fill="{blush}"/>'
-            f'<ellipse cx="{cx + 9 * s:.1f}" cy="{cy - 7 * s:.1f}" rx="{3.2 * s:.1f}" ry="{2 * s:.1f}" fill="{blush}"/>'
-            if blush
-            else ""
-        )
-    )
+        # Knee and foot of each leg, from the body's centre.
+        for kx, ky, fx, fy in ((34, -30, 47, -14), (44, -12, 56, 8), (42, 8, 50, 30), (30, 24, 33, 46)):
+            legs.append(
+                f"M{cx:.1f} {cy:.1f} L{cx + side * kx * s:.1f} {cy + ky * s:.1f} L{cx + side * fx * s:.1f} {cy + fy * s:.1f}"
+            )
+    parts = [
+        f'<path d="{" ".join(legs)}" fill="none" stroke="{DEPTH}" stroke-width="{7 * s:.1f}" stroke-linecap="round" {J}/>',
+        f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{29 * s:.1f}" ry="{26 * s:.1f}" fill="{DEPTH}"/>',
+    ]
+    for side in (-1, 1):
+
+        def at(x: float, y: float, side: int = side) -> str:
+            return f"{cx + side * x * s:.1f} {cy + y * s:.1f}"
+
+        def dot(x: float, y: float, rx: float, ry: float, fill: str, side: int = side) -> str:
+            return (
+                f'<ellipse cx="{cx + side * x * s:.1f}" cy="{cy + y * s:.1f}" '
+                f'rx="{rx * s:.1f}" ry="{ry * s:.1f}" fill="{fill}"/>'
+            )
+
+        parts += [
+            # Cat ears: the otaku touch.
+            f'<path d="M{at(25, -12)} L{at(24, -38)} L{at(6, -24)} Z" fill="{DEPTH}" stroke="{DEPTH}" '
+            f'stroke-width="{5 * s:.1f}" {J}/>',
+            f'<path d="M{at(21, -20)} L{at(21, -31)} L{at(13, -24)} Z" fill="{LINE}"/>',
+            dot(11, -2, 8, 9.5, PAPER),
+            dot(9.5, -0.5, 4.6, 6, INK),
+            dot(20, 10, 4.5, 2.8, LINE),
+        ]
+    parts += [
+        f'<circle cx="{cx + x * s:.1f}" cy="{cy - 3.5 * s:.1f}" r="{2 * s:.1f}" fill="{PAPER}"/>'
+        for x in (-8, 11)
+    ]
+    return "".join(parts)
 
 
 def badge(cx: float, cy: float, r: float, sticker: bool = True) -> str:
@@ -246,21 +300,15 @@ def badge(cx: float, cy: float, r: float, sticker: bool = True) -> str:
             f'<path d="{disc}" fill="{INK}" stroke="{INK}" stroke-width="16"/>',
             f'<path d="{disc}" fill="{PAPER}"/>',
         ]
-    hx, hy, k = cx - r * 0.5, cy - r * 0.22, r * 0.16
     s += [
         f'<path d="{ring}" fill="{DEPTH}" stroke="{DEPTH}" stroke-width="6" {J} transform="translate(0 9)"/>',
         f'<path d="{ring}" fill="{LINE}" stroke="{LINE}" stroke-width="6" {J}/>',
         f'<path d="{inner}" fill="{FILL}" stroke="{PAPER}" stroke-width="5" {J}/>',
-        f'<path d="{inner}" fill="url(#tone)" mask="url(#lower)" opacity="0.55"/>',
-        f'<path d="{web(cx, cy, r * 0.66)}" fill="none" stroke="#ffffff" stroke-width="{max(2.5, r * 0.035):.1f}" '
-        'stroke-linecap="round" opacity="0.95"/>',
-        f'<path d="M{cx + r * 0.12:.1f} {cy - r * 0.66:.1f} L{cx + r * 0.12:.1f} {cy + r * 0.02:.1f}" '
-        f'stroke="{DEPTH}" stroke-width="{max(2, r * 0.03):.1f}"/>',
-        spider(cx + r * 0.12, cy + r * 0.2, r / 120),
-        # The letters' highlight: a short curve and a dot.
-        f'<path d="M{hx:.1f} {hy + k:.1f} Q{hx:.1f} {hy:.1f} {hx + k:.1f} {hy - k * 0.35:.1f}" fill="none" '
-        f'stroke="{GLOSS}" stroke-width="{max(5, r * 0.07):.1f}" stroke-linecap="round"/>',
-        f'<circle cx="{hx:.1f}" cy="{hy + k * 1.55:.1f}" r="{max(2.6, r * 0.04):.1f}" fill="{GLOSS}"/>',
+        f'<path d="{inner}" fill="url(#tone)" mask="url(#lower)" opacity="0.4"/>',
+        f'<path d="{web(cx, cy, r * 0.74)}" fill="none" stroke="{PAPER}" stroke-width="{max(2.5, r * 0.035):.1f}" '
+        'stroke-linecap="round"/>',
+        f'<path d="M{cx:.1f} {cy - r * 0.76:.1f} V{cy:.1f}" stroke="{DEPTH}" stroke-width="{max(2, r * 0.035):.1f}"/>',
+        spider(cx, cy + r * 0.12, r / 105),
     ]
     return "\n".join(s)
 
@@ -289,16 +337,17 @@ def svg(w: float, h: float, body: str) -> str:
 # ---- assets --------------------------------------------------------------------------
 def wordmark(latin: Glyphs, kana: Glyphs) -> tuple[str, float, float]:
     """The full logo: inked ``otakrawl``, a katakana sound effect and the web badge."""
-    letters = latin.run(WORD, 190, 70, 250, tracking=6)
+    letters = latin.run(WORD, 190, 60, 218, tracking=6)
     moves = [(-4, 4), (3, -3), (-2, 3), (3, -4), (-3, 2), (2, -3), (-3, 3), (3, -2)]
     x0, _, x1, _ = span(letters)
-    kanas = kana.run(KANA, 66, 0, 0, tracking=2)
-    k0 = span(kanas)[0]
-    kx = x0 + 150 - k0
-    kanas = kana.run(KANA, 66, kx, 372, tracking=2)
+    kx0, _, kx1, _ = span(kana.run(KANA, 70, 0, 0, tracking=3))
+    # Centred under the letters.
+    kanas = kana.run(KANA, 70, (x0 + x1) / 2 - (kx0 + kx1) / 2, 350, tracking=3)
     kk0, ky0, kk1, ky1 = span(kanas)
     kcx, kcy = (kk0 + kk1) / 2, (ky0 + ky1) / 2
-    W, H = x1 + 190, 430
+    r = 88  # the badge; its keyline tucks against the foot of the l
+    bx = x1 + r + 40
+    W, H = bx + r + 62, 408
     body = "\n".join(
         [
             defs(),
@@ -308,18 +357,19 @@ def wordmark(latin: Glyphs, kana: Glyphs) -> tuple[str, float, float]:
             + inked(
                 kanas,
                 [(0, 0)] * len(kanas),
-                line=9,
-                pad=14,
+                line=6,
+                pad=16,
                 depth=5,
                 ink=12,
                 shadow=(6, 8),
                 fill=LINE,
                 edge=LINE,
+                counter=PAPER,
                 tone=False,
                 shine=False,
             )
             + "</g>",
-            badge(x1 + 90, 250, 70),
+            badge(bx, 206, r),
         ]
     )
     return body, W, H
@@ -337,14 +387,13 @@ def mark(latin: Glyphs, flat: bool = False) -> str:
             o = o.replace(f'fill="{colour}" stroke="{colour}" stroke-width="22"', 'fill="none" stroke="none"')
     else:
         o = inked(c, [(0, 0)], line=22, pad=50, depth=14, ink=20, shadow=(10, 14))
-        # The fat ink and keyline strokes fill the counter; paint it back like the logo's counters.
-        hole = "M" + c[0]["d"].split("M")[2]
-        o += f'<path d="{hole}" fill="{DEPTH}" stroke="{LINE}" stroke-width="22" {J}/>'
-    body = f'<g transform="rotate(-8 256 256)">{o}</g>\n{badge(380, 380, 92, sticker=not flat)}'
+    body = f'<g transform="rotate(-8 256 256)">{o}</g>\n{badge(368, 368, 122, sticker=not flat)}'
     if not flat:
-        body += "\n" + star_sticker(420, 92, 26)
+        body += "\n" + star_sticker(438, 100, 30)
+    # Without its sticker border the flat mark can fill more of the square.
+    zoom = 1.12 if flat else 0.96
     return svg(
-        512, 512, f'{defs()}<g transform="translate(256 256) scale(0.9) translate(-256 -256)">{body}</g>'
+        512, 512, f'{defs()}<g transform="translate(256 256) scale({zoom}) translate(-288 -286)">{body}</g>'
     )
 
 
