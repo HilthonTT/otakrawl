@@ -17,6 +17,7 @@ All notable changes to otakrawl are listed here. The format follows
 - Checkpoints of a resumable crawl write only what changed since the last one, in a worker thread, so
   they hold up a large crawl far less. The state is now an SQLite file, `state.db`; a `state.json` saved
   by an earlier version is still resumed.
+- New logo and banner.
 
 ### Fixed
 

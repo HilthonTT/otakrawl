@@ -155,7 +155,7 @@ const steps = [
       >
         <div class="stage">
           <figure class="layer banner" :class="{ active: slide === 0 }" :aria-hidden="slide !== 0">
-            <img :src="withBase('/media/brand/banner.png')" alt="otakrawl" width="2400" height="1260" fetchpriority="high" />
+            <img :src="withBase('/media/brand/banner.webp')" alt="otakrawl" width="2400" height="1260" fetchpriority="high" />
           </figure>
           <figure class="layer ok-window term" :class="{ active: slide === 1 }" :aria-hidden="slide !== 1">
             <div class="ok-titlebar" aria-hidden="true"><i></i><i></i><i></i><span>otakrawl</span></div>

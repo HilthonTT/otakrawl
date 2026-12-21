@@ -8,11 +8,12 @@ The letters are real glyph outlines (Fredoka Bold for the Latin wordmark, M PLUS
 Rounded 1c Black for the katakana), so the SVGs need no fonts to display.
 Both fonts are under the SIL Open Font License and are not stored in the repo:
 
-    pip install fonttools playwright
+    pip install fonttools playwright pillow
     python scripts/brand.py --latin Fredoka.ttf --kana MPLUSRounded1c-Black.ttf --png
 
 ``--png`` also renders PNGs through Playwright (installed Chromium, or Edge /
-Chrome via ``--channel``).
+Chrome via ``--channel``), and the banner as WebP, which pages show: the PNG, at half
+size, is for link previews, whose readers do not all take WebP.
 """
 
 from __future__ import annotations
@@ -514,8 +515,13 @@ def main() -> None:
     for name, text in files.items():
         (out / name).write_text(text, "utf-8")
     if args.png:
+        from PIL import Image
+
         for name, scale in (("logo", 2), ("mark", 1), ("banner", 1)):
             render_png(out / f"{name}.svg", out / f"{name}.png", scale, args.channel)
+        with Image.open(out / "banner.png") as image:
+            image.save(out / "banner.webp", quality=88, method=6)
+            image.resize((1200, 630), Image.Resampling.LANCZOS).save(out / "banner.png", optimize=True)
     print("wrote", ", ".join(sorted(p.name for p in out.iterdir())))
 
 

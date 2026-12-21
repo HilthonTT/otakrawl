@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/HilthonTT/otakrawl/main/assets/brand/banner.png" alt="otakrawl" width="820"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/HilthonTT/otakrawl/main/assets/brand/banner.webp" alt="otakrawl" width="820"></p>
 
 <p align="center">An async web-crawling framework for anime and manga sites, with adaptive selectors, LLM-ready Markdown and Claude-powered extraction.</p>
 
