@@ -41,7 +41,10 @@ def strictify(schema: dict[str, Any]) -> dict[str, Any]:
     def walk(node: Any) -> None:
         if not isinstance(node, dict):
             return
-        if node.get("type") == "object":
+        kind = node.get("type")
+        # "type" may be a list (["object", "null"]), or left out of a schema with properties.
+        is_object = kind == "object" or (isinstance(kind, list) and "object" in kind)
+        if is_object or (kind is None and isinstance(node.get("properties"), dict)):
             node["additionalProperties"] = False
             node["required"] = list(node.get("properties", {}).keys())
         for child in node.get("properties", {}).values():
@@ -63,6 +66,8 @@ def chunk(text: str, size: int = MAX_CHARS_PER_CHUNK) -> list[str]:
 
     Nothing is dropped; a single paragraph longer than ``size`` is cut into pieces.
     """
+    if size < 3:
+        raise ValueError(f"size must be at least 3 (a character and the separator), got {size}")
     if len(text) <= size:
         return [text]
     piece = size - 2  # room for the "\n\n" separator

@@ -51,3 +51,30 @@ def test_different_urls_stay_different(a: str, b: str) -> None:
     from otakrawl.core import canonicalize_url
 
     assert canonicalize_url(a) != canonicalize_url(b)
+
+
+def test_query_escapes_that_are_not_utf8_stay_apart() -> None:
+    # A Latin-1 site: %E9 and %E8 are different letters, not both U+FFFD.
+    assert Request("http://x.example/s?q=%E9").fingerprint != Request("http://x.example/s?q=%E8").fingerprint
+    # UTF-8 queries canonicalize as before, written out or escaped.
+    assert Request("http://x.example/s?q=é").fingerprint == Request("http://x.example/s?q=%C3%A9").fingerprint
+
+
+def test_body_charset_is_sniffed_in_html_only() -> None:
+    from otakrawl.core import Response
+
+    body = '{"html": "<meta charset=windows-1252>", "name": "café"}'.encode()
+    response = Response("http://x/", 200, {"Content-Type": "application/json"}, body, Request("http://x/"))
+    assert response.json()["name"] == "café"
+    page = Response("http://x/", 200, {}, b"<meta charset=windows-1252><p>caf\xe9</p>", Request("http://x/"))
+    assert page.encoding == "cp1252" and "café" in page.text
+
+
+def test_post_json_headers_ignore_case() -> None:
+    request = Request.post_json("http://x/", {}, headers={"content-type": "text/plain", "accept": "text/csv"})
+    assert request.headers == {"accept": "text/csv", "Content-Type": "application/json"}
+
+
+def test_follow_takes_a_depth() -> None:
+    assert Request("http://x/", depth=2).follow("a").depth == 3
+    assert Request("http://x/", depth=2).follow("a", depth=0).depth == 0

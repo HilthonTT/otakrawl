@@ -18,9 +18,11 @@ from .fields import (
 
 def _match_keys(r: MediaRecord) -> list[tuple[Any, ...]]:
     """Keys two records about the same work share: an ID, or title + kind + year."""
-    # MyAnimeList numbers anime and manga separately, so its IDs need the kind.
+    # MyAnimeList and Kitsu number anime and manga separately, so their IDs need the kind.
     keys: list[tuple[Any, ...]] = [
-        (src, r.get("kind") if src == "mal" else None, v) for src, v in (r.get("ids") or {}).items() if v
+        (src, r.get("kind") if src in ("mal", "kitsu") else None, v)
+        for src, v in (r.get("ids") or {}).items()
+        if v
     ]
     if r.get("year"):
         keys += [

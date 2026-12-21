@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from lxml.html import HtmlElement
@@ -19,12 +20,18 @@ def _flatten(data: Any) -> list[dict[str, Any]]:
     return [data]
 
 
+#: The CDATA wrapper some sites (and older CMSs) put around script content, commented out.
+_CDATA_START = re.compile(r"^(?://|/\*)?\s*<!\[CDATA\[(?:\s*\*/)?")
+_CDATA_END = re.compile(r"(?://|/\*)?\s*\]\]>(?:\s*\*/)?$")
+
+
 def json_ld(root: HtmlElement) -> list[dict[str, Any]]:
     """All JSON-LD objects on the page; malformed blocks are skipped."""
     objects: list[dict[str, Any]] = []
     # contains(): some sites add parameters, e.g. "application/ld+json; charset=utf-8".
     for script in root.xpath('//script[contains(@type, "ld+json")]'):
         text = (script.text or "").strip()
+        text = _CDATA_END.sub("", _CDATA_START.sub("", text)).strip()
         if not text:
             continue
         try:

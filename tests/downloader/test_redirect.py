@@ -170,3 +170,21 @@ def test_every_redirect_hop_is_checked_like_a_link(monkeypatch: pytest.MonkeyPat
     assert engine.stats["redirects"] == 3  # old -> new, moved-private -> private/x, loop-a -> loop-b
     assert engine.stats["redirects_dropped"] == 2  # off-site, and the way back to loop-a
     assert engine.stats["robots_blocked"] == 1
+
+
+def test_dont_filter_survives_a_retry_then_a_redirect() -> None:
+    from otakrawl.downloader import RetryMiddleware
+
+    async def hop(request: Request) -> Any:
+        retry = await RetryMiddleware().process_response(
+            request, Response(request.url, 503, {}, b"", request)
+        )
+        assert isinstance(retry, Request)
+        return await RedirectMiddleware().process_response(
+            retry, Response(retry.url, 302, {"Location": "/new"}, b"", retry)
+        )
+
+    asked = asyncio.run(hop(Request("https://site.example/old", dont_filter=True)))
+    plain = asyncio.run(hop(Request("https://site.example/old")))
+    assert asked.dont_filter is True and plain.dont_filter is False
+    assert "dont_filter_requested" not in asked.meta

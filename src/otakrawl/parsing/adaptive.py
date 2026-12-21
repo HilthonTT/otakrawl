@@ -9,7 +9,6 @@ import json
 import os
 import tempfile
 import threading
-import weakref
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -19,8 +18,9 @@ from lxml.html import HtmlElement
 #: Minimum similarity (0..1) for an adaptive match to be accepted.
 ADAPTIVE_THRESHOLD = 0.55
 
-#: Stores with unsaved changes, written when the interpreter exits.
-_DIRTY_STORES: weakref.WeakSet[AdaptiveStore] = weakref.WeakSet()
+#: Stores with unsaved changes, written when the interpreter exits. Strong references:
+#: a store nothing else holds any more must still be written, not dropped with its changes.
+_DIRTY_STORES: set[AdaptiveStore] = set()
 
 
 @atexit.register

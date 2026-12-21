@@ -135,13 +135,17 @@ class BrowserFetcher(BaseFetcher):
         origin = url_origin(request.url)
         # Lower-cased, so that they replace the browser's own (header names ignore case).
         extra = {k.lower(): v for k, v in request.headers.items()}
+        # The page's own fetches and assets say what format they want: only the page itself
+        # gets the request's Accept (an API asked for JSON must not be sent "text/html").
+        sub_extra = {k: v for k, v in extra.items() if k != "accept"}
 
         async def handle(route: Any) -> None:
             sub = route.request
             if self.block_resources and sub.resource_type in {"image", "media", "font"}:
                 await route.abort()
             elif extra and url_origin(sub.url) == origin:
-                await route.continue_(headers={**sub.headers, **extra})
+                added = extra if sub.resource_type == "document" else sub_extra
+                await route.continue_(headers={**sub.headers, **added})
             else:
                 await route.continue_()
 

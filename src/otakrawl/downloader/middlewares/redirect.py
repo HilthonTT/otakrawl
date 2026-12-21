@@ -18,6 +18,8 @@ _PER_ATTEMPT_META = (
     "robots_unreachable",
     "content_signal",
     "crawl_delay",
+    "cache_key",
+    "dont_filter_requested",
 )
 
 #: Request headers that belong to the server they were meant for.
@@ -90,6 +92,9 @@ class RedirectMiddleware(BaseMiddleware):
             headers=headers,
             meta=meta,
             # A retry is dont_filter only so that it reaches the URL that failed; its
-            # redirect goes to a new URL, which must pass the duplicate filter.
-            dont_filter=request.dont_filter and not request.meta.get("retry_times"),
+            # redirect goes to a new URL, which must pass the duplicate filter unless the
+            # request was made with dont_filter (RetryMiddleware keeps that choice in meta).
+            dont_filter=bool(request.meta.get("dont_filter_requested", False))
+            if request.meta.get("retry_times")
+            else request.dont_filter,
         )

@@ -288,3 +288,20 @@ def test_browser_fetcher_without_playwright(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setitem(sys.modules, "playwright.async_api", None)
     with pytest.raises(ImportError, match="otakrawl\\[browser\\]"):
         asyncio.run(BrowserFetcher().fetch(Request("https://site.example/")))
+
+
+def test_browser_gives_the_requests_accept_to_the_page_only() -> None:
+    page = FakePage()
+    fetcher = browser_with(page)
+    asyncio.run(fetcher.fetch(Request("https://site.example/page", headers={"Accept": "text/html"})))
+    own, api = (
+        FakeRoute("https://site.example/page", "document"),
+        FakeRoute("https://site.example/api", "fetch"),
+    )
+
+    async def route_both() -> None:
+        await page.handler(own)
+        await page.handler(api)
+
+    asyncio.run(route_both())
+    assert own.outcome["accept"] == "text/html" and api.outcome["accept"] == "*/*"

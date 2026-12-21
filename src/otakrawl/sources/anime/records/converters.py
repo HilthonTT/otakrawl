@@ -246,7 +246,8 @@ def from_structured(data: dict[str, Any], url: str, kind: str | None = None) -> 
 
     rating = obj.get("aggregateRating") or {}
     value = _number(rating.get("ratingValue"))
-    best = _number(rating.get("bestRating")) or 10
+    # schema.org's default bestRating is 5; a value above that must be on a 10-point scale.
+    best = _number(rating.get("bestRating")) or (10 if value is not None and value > 5 else 5)
     start = str(obj.get("startDate") or obj.get("datePublished") or "")[:10] or None
     image = obj.get("image") or meta.get("og:image")
     if isinstance(image, list):
@@ -267,5 +268,5 @@ def from_structured(data: dict[str, Any], url: str, kind: str | None = None) -> 
         authors=_names(obj.get("author")) + _names(obj.get("creator")),
         # Pages often give root-relative image paths.
         cover_url=_join(url, image) if isinstance(image, str) else None,
-        url=obj.get("url") or url,
+        url=(_join(url, obj["url"]) if isinstance(obj.get("url"), str) else None) or url,
     )

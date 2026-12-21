@@ -149,3 +149,37 @@ def test_http_cache_refetches_entries_saved_without_a_signal(tmp_path: Path) -> 
     again = FakeFetcher(any_page)
     run_spider(Pages(), again, cache_dir=tmp_path)
     assert len(again.requests) == 6
+
+
+def test_a_retry_is_stored_under_the_key_of_the_first_attempt(tmp_path: Any) -> None:
+    from otakrawl.downloader import HttpCacheMiddleware, RetryMiddleware
+
+    cache = HttpCacheMiddleware(tmp_path, vary=["accept-language"])
+    url = "https://site.example/"
+
+    async def go() -> None:
+        request = Request(url)
+        assert await cache.process_request(request) is None
+        await DefaultHeadersMiddleware().process_request(request)  # fills Accept-Language
+        failed = Response(url, 503, {}, b"", request)
+        await cache.process_response(request, failed)
+        cache.release(request)
+        retry = await RetryMiddleware(backoff=0).process_response(request, failed)
+        assert isinstance(retry, Request)
+        assert await cache.process_request(retry) is None
+        await cache.process_response(retry, Response(url, 200, {"Content-Type": "text/html"}, b"page", retry))
+        cache.release(retry)
+
+    asyncio.run(go())
+    assert _cached_crawl(tmp_path, cache) is not None  # a fresh run finds it
+
+
+def test_a_cache_key_in_copied_meta_is_not_reused(tmp_path: Any) -> None:
+    from otakrawl.downloader import HttpCacheMiddleware
+
+    cache = HttpCacheMiddleware(tmp_path)
+    first = Request("https://site.example/a")
+    asyncio.run(cache.process_request(first))
+    other = Request("https://site.example/b", meta=dict(first.meta))  # a spider passing meta on
+    asyncio.run(cache.process_request(other))
+    assert other.meta["cache_key"][1] == cache.path_for(other).stem != first.meta["cache_key"][1]

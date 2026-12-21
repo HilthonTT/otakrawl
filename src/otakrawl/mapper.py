@@ -49,14 +49,18 @@ def _locs(root: Any, entry: str) -> list[str]:
 
 def _gunzip(data: bytes, limit: int) -> bytes | None:
     """Decompress a gzip file of at most ``limit`` bytes; ``None`` if damaged or larger."""
-    inflater = zlib.decompressobj(wbits=31)  # 31: gzip header and trailer
-    try:
-        out = inflater.decompress(data, limit + 1)
-    except zlib.error:
-        return None
-    if len(out) > limit or not inflater.eof:  # too large, or cut short
-        return None
-    return out
+    out = b""
+    while True:  # a gzip file may hold several members, one after the other
+        inflater = zlib.decompressobj(wbits=31)  # 31: gzip header and trailer
+        try:
+            out += inflater.decompress(data, limit + 1 - len(out))
+        except zlib.error:
+            return None
+        if len(out) > limit or not inflater.eof:  # too large, or cut short
+            return None
+        data = inflater.unused_data
+        if not data.startswith(b"\x1f\x8b"):  # no further member (padding is ignored, as before)
+            return out
 
 
 class _Pacer:

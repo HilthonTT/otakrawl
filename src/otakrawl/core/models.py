@@ -87,7 +87,10 @@ def canonicalize_url(url: str) -> str:
     ``/`` and drops the fragment (it never reaches the server).
     """
     parts = urlsplit(url)
-    query = urlencode(sorted(parse_qsl(parts.query, keep_blank_values=True)))
+    # surrogateescape: an escape that is not UTF-8 (%E9 from a Latin-1 site) survives the round
+    # trip instead of becoming U+FFFD, which would make different queries look the same.
+    pairs = parse_qsl(parts.query, keep_blank_values=True, errors="surrogateescape")
+    query = urlencode(sorted(pairs), errors="surrogateescape")
     scheme = parts.scheme.lower()
     path = _normalize_escapes(parts.path) or "/"
     return urlunsplit((scheme, _netloc(scheme, parts.netloc), path, query, ""))
@@ -120,11 +123,12 @@ class Request:
     @classmethod
     def post_json(cls, url: str, payload: Any, **kwargs: Any) -> Request:
         """Build a POST request with a JSON body (GraphQL and other JSON APIs)."""
-        headers = {
-            "Accept": "application/json",
-            **kwargs.pop("headers", {}),
-            "Content-Type": "application/json",
-        }
+        given = kwargs.pop("headers", None) or {}
+        # Header names ignore case: a caller's "accept" replaces the default, and the
+        # body's Content-Type replaces any other, instead of both being sent.
+        headers = {} if get_header(given, "accept") is not None else {"Accept": "application/json"}
+        headers.update({k: v for k, v in given.items() if k.lower() != "content-type"})
+        headers["Content-Type"] = "application/json"
         # Sorted keys keep the body, and so the duplicate-filter fingerprint, stable.
         body = json.dumps(payload, sort_keys=True).encode("utf-8")
         return cls(url, method="POST", headers=headers, body=body, **kwargs)
@@ -144,7 +148,7 @@ class Request:
             url=join_url(self.url, href),
             callback=callback or self.callback,
             errback=kwargs.pop("errback", self.errback),
-            depth=self.depth + 1,
+            depth=kwargs.pop("depth", self.depth + 1),
             fetcher=kwargs.pop("fetcher", self.fetcher),
             **kwargs,
         )
@@ -174,10 +178,13 @@ class Response:
     def encoding(self) -> str:
         """Character set of the body.
 
-        Same order of trust as browsers: the ``Content-Type`` header, then a
+        Same order of trust as browsers: the ``Content-Type`` header, then (HTML only) a
         ``<meta charset>`` in the first 2 KB, then UTF-8.
         """
-        for source in (self.header("content-type") or "", self.body[:2048].decode("ascii", errors="ignore")):
+        sources = [self.header("content-type") or ""]
+        if self.is_html:  # in JSON or plain text, "charset=" is just content
+            sources.append(self.body[:2048].decode("ascii", errors="ignore"))
+        for source in sources:
             match = _CHARSET.search(source)
             if match:
                 try:

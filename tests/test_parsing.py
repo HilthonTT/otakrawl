@@ -364,3 +364,45 @@ def test_chained_queries_return_each_node_once() -> None:
     assert outer.css("p::text").getall() == ["x", "x"]
     assert outer.xpath(".//p/@title").getall() == ["t", "t"]
     assert outer.xpath("count(.//p)").getall() == ["2", "2"]  # one per element
+
+
+def test_markdown_keeps_the_spaces_around_inline_markup() -> None:
+    md = to_markdown(
+        "<p>Hello<b> world</b> and <em>x </em>y, <a href='/l'>a link </a>end</p>", "http://e.com/"
+    )
+    assert md == "Hello **world** and *x* y, [a link](http://e.com/l) end\n"
+
+
+def test_markdown_nested_table_rows_stay_in_their_cell() -> None:
+    html = "<table><tr><td>outer<table><tr><td>inner</td></tr></table></td></tr><tr><td>2</td></tr></table>"
+    rows = [line for line in to_markdown(html).splitlines() if line.startswith("|")]
+    assert len(rows) == 3 and rows[2] == "| 2 |"  # header, separator, the outer table's second row
+
+
+def test_markdown_code_with_backticks_and_in_quotes() -> None:
+    assert to_markdown("<p><code>a`b</code></p>") == "``a`b``\n"
+    fenced = to_markdown("<pre>x\n```js\ny</pre><p>after</p>")
+    assert fenced == "````\nx\n```js\ny\n````\n\nafter\n"
+    quoted = to_markdown("<blockquote><pre>def f():\n    return 1</pre></blockquote>")
+    assert quoted == "> ```\n> def f():\n>     return 1\n> ```\n"
+
+
+def test_json_ld_inside_a_cdata_comment() -> None:
+    for wrapped in ('//<![CDATA[\n{"@type":"X"}\n//]]>', '/*<![CDATA[*/{"@type":"X"}/*]]>*/'):
+        html = f'<script type="application/ld+json">{wrapped}</script>'
+        assert structured_data(html)["json_ld"] == [{"@type": "X"}]
+
+
+def test_dirty_store_is_flushed_after_its_last_reference_is_gone(tmp_path: Path) -> None:
+    import gc
+
+    path = tmp_path / "store.json"
+
+    async def crawl() -> None:
+        html = "<div><span class='price'>1</span></div>"
+        Selector(html, url="https://shop.example/", store=AdaptiveStore(path)).css(".price", auto_save=True)
+        gc.collect()
+        await flush_dirty_stores()
+
+    asyncio.run(crawl())
+    assert path.exists()

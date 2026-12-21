@@ -73,6 +73,18 @@ class HttpCacheMiddleware(BaseMiddleware):
             key = hashlib.sha1((key + extra).encode()).hexdigest()
         return self.directory / key[:2] / f"{key}.json"
 
+    def _entry_path(self, request: Request) -> Path:
+        """Path for the first attempt at a request; a retry (a copy, made after later
+        middlewares added headers) reuses it through ``meta["cache_key"]``."""
+        fingerprint = request.fingerprint
+        saved = request.meta.get("cache_key")
+        if isinstance(saved, (list, tuple)) and len(saved) == 2 and saved[0] == fingerprint:
+            key = str(saved[1])
+            return self.directory / key[:2] / f"{key}.json"
+        path = self.path_for(request)
+        request.meta["cache_key"] = [fingerprint, path.stem]  # a list: meta is saved as JSON
+        return path
+
     def _private(self, request: Request) -> bool:
         """Whether the request is a logged-in one that must not be cached."""
         if self.cache_private:
@@ -122,7 +134,7 @@ class HttpCacheMiddleware(BaseMiddleware):
     async def process_request(self, request: Request) -> Response | None:
         if self._private(request):
             return None
-        path = self._paths[id(request)] = self.path_for(request)
+        path = self._paths[id(request)] = self._entry_path(request)
         entry = await asyncio.to_thread(self._read, path)
         if entry is None or "content_signal" not in entry:  # saved before signals were kept
             return None

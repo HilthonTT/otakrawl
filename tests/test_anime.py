@@ -517,3 +517,20 @@ def test_chapter_spider_reports_api_errors() -> None:
     fetcher = FakeFetcher(lambda r: json_reply({"result": "error", "errors": [{"detail": "bad"}]}))
     items, engine = run_spider(MangaDexChapterSpider(ONE_PIECE), fetcher)
     assert items == [] and engine.stats["errors"] == 1
+
+
+def test_kitsu_anime_and_manga_with_the_same_id_stay_apart() -> None:
+    anime = from_kitsu({"id": "1", "type": "anime", "attributes": {"canonicalTitle": "Cowboy Bebop"}})
+    manga = from_kitsu({"id": "1", "type": "manga", "attributes": {"canonicalTitle": "Some Manga"}})
+    assert len(merge_media([anime, manga])) == 2
+
+
+def test_structured_record_url_and_default_rating_scale() -> None:
+    page = "https://site.example/anime/1/f"
+    five = {"@type": "TVSeries", "name": "F", "url": "/anime/1", "aggregateRating": {"ratingValue": "4.5"}}
+    record = from_structured({"json_ld": [five]}, page)
+    assert record is not None
+    assert record["url"] == "https://site.example/anime/1" and record["score"] == 90
+    ten = {"@type": "TVSeries", "name": "F", "aggregateRating": {"ratingValue": "8.7"}}
+    ten_record = from_structured({"json_ld": [ten]}, page)
+    assert ten_record is not None and ten_record["score"] == 87

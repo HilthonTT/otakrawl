@@ -81,6 +81,14 @@ def to_markdown(html: str, base_url: str = "", only_main: bool = True) -> str:
 
 
 _LIST_ITEM = re.compile(r"^ *(?:-|\d+\.) ")
+_FENCE = re.compile(r"^(`{3,})")
+_BACKTICKS = re.compile(r"`+")
+
+
+def _fence_for(text: str) -> str:
+    """A run of backticks longer than any in ``text``, so the text cannot close it."""
+    longest = max((len(m) for m in _BACKTICKS.findall(text)), default=0)
+    return "`" * (longest + 1)
 
 
 def _tidy(md: str) -> str:
@@ -89,12 +97,19 @@ def _tidy(md: str) -> str:
     Four leading spaces would turn a paragraph into a Markdown code block. Nested
     list items and fenced code keep their indentation.
     """
-    out, in_fence = [], False
+    out: list[str] = []
+    fence = ""  # the fence of the code block we are in, if any
     for line in md.split("\n"):
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-        elif not in_fence:
-            line = line.rstrip() if _LIST_ITEM.match(line) else line.strip()
+        stripped = line.strip()
+        match = _FENCE.match(stripped)
+        if not fence:
+            if match:
+                fence = match.group(1)
+            else:
+                line = line.rstrip() if _LIST_ITEM.match(line) else line.strip()
+        # Only a line of backticks alone, at least as long as the opening one, closes it.
+        elif match and stripped == "`" * len(stripped) and len(stripped) >= len(fence):
+            fence = ""
         out.append(line)
     return "\n".join(out)
 
@@ -141,7 +156,8 @@ def _render_table(el: HtmlElement, base: str) -> str:
             for c in tr
             if getattr(c, "tag", "") in ("td", "th")
         ]
-        for tr in el.iter("tr")
+        # Only this table's rows: those of a table nested in a cell are part of that cell.
+        for tr in el.xpath("./tr | ./thead/tr | ./tbody/tr | ./tfoot/tr")
     ]
     rows = [r for r in rows if r]
     if not rows:
@@ -153,8 +169,29 @@ def _render_table(el: HtmlElement, base: str) -> str:
     return "\n\n" + "\n".join(out) + "\n\n"
 
 
+def _around(text: str, rendered: str) -> str:
+    """``rendered`` with a space before and after it if ``text`` had one there.
+
+    Markers must sit against the words (``**word **`` is not bold), but dropping the
+    spaces would join the words on either side.
+    """
+    lead = " " if text[:1].isspace() else ""
+    trail = " " if text[-1:].isspace() else ""
+    return f"{lead}{rendered}{trail}"
+
+
 def _wrap(marker: str, text: str) -> str:
-    return f"{marker}{text}{marker}" if text.strip() else text
+    core = text.strip()
+    return _around(text, f"{marker}{core}{marker}") if core else text
+
+
+def _code_span(text: str) -> str:
+    if not text.strip():
+        return text
+    ticks = _fence_for(text)  # one backtick more than the longest run inside
+    # A space keeps a backtick at the edge of the code from joining the delimiter.
+    pad = " " if text[:1] == "`" or text[-1:] == "`" else ""
+    return f"{ticks}{pad}{text}{pad}{ticks}"
 
 
 def _render(el: HtmlElement, base: str, list_depth: int = 0) -> str:
@@ -167,20 +204,24 @@ def _render(el: HtmlElement, base: str, list_depth: int = 0) -> str:
         return "  \n"
     # Empty ones (icon fonts use <i class="fa-...">) must not leave "**" or "``" behind.
     if tag in {"strong", "b"}:
-        return _wrap("**", _inner(el, base, list_depth).strip())
+        return _wrap("**", _inner(el, base, list_depth))
     if tag in {"em", "i"}:
-        return _wrap("*", _inner(el, base, list_depth).strip())
+        return _wrap("*", _inner(el, base, list_depth))
     if tag == "code":
-        return _wrap("`", _inner(el, base, list_depth))
+        return _code_span(_inner(el, base, list_depth))
     if tag == "pre":
-        return f"\n\n```\n{el.text_content().rstrip()}\n```\n\n"
+        code = el.text_content().rstrip()
+        fence = "`" * max(3, len(_fence_for(code)))
+        return f"\n\n{fence}\n{code}\n{fence}\n\n"
     if tag == "a":
-        text = " ".join(_inner(el, base, list_depth).split())
+        inner = _inner(el, base, list_depth)
+        text = " ".join(inner.split())
         href = el.get("href", "").strip()
         if not text or not href or href.lower().startswith("javascript:"):
-            return text
+            return _around(inner, text) if text else text
         url = join_url(base, href)
-        return f"[{text}]({url})" if url is not None else text  # a malformed link stays plain text
+        # A malformed link stays plain text.
+        return _around(inner, f"[{text}]({url})" if url is not None else text)
     if tag == "img":
         src = el.get("src", "")
         if not src or src.startswith("data:"):  # inline images can be megabytes of base64
@@ -192,7 +233,8 @@ def _render(el: HtmlElement, base: str, list_depth: int = 0) -> str:
     if tag == "table":
         return _render_table(el, base)
     if tag == "blockquote":
-        body = _inner(el, base, list_depth).strip()
-        # Strip each line: indentation from the HTML source would make "> " + 4 spaces a code block.
-        return "\n\n" + "\n".join(("> " + line.strip()).rstrip() for line in body.splitlines()) + "\n\n"
+        # _tidy strips indentation from the HTML source ("> " + 4 spaces would be a code
+        # block) but keeps that of code and nested lists.
+        body = _tidy(_inner(el, base, list_depth)).strip()
+        return "\n\n" + "\n".join(("> " + line).rstrip() for line in body.splitlines()) + "\n\n"
     return _inner(el, base, list_depth)

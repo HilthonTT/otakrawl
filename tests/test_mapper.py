@@ -227,3 +227,9 @@ def test_start_page_links_follow_the_base_href(monkeypatch: pytest.MonkeyPatch) 
     html = '<head><base href="/docs/"></head><a href="p1">x</a><a href="http://[oops/">y</a>'
     _site(monkeypatch, {"https://site.example/": httpx.Response(200, html=html)})
     assert _map() == ["https://site.example/docs/p1"]
+
+
+def test_every_member_of_a_gzip_file_is_read() -> None:
+    assert mapper._gunzip(gzip.compress(b"<a/>") + gzip.compress(b"<b/>"), 100) == b"<a/><b/>"
+    assert mapper._gunzip(gzip.compress(b"<a/>") + b"\0\0", 100) == b"<a/>"  # padding
+    assert mapper._gunzip(gzip.compress(b"x" * 60) + gzip.compress(b"y" * 60), 100) is None  # too large

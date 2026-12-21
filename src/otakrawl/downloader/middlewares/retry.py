@@ -65,7 +65,13 @@ class RetryMiddleware(BaseMiddleware):
         return dataclasses.replace(
             request,
             headers=dict(request.headers),
-            meta={**request.meta, "retry_times": tries + 1, "retry_delay": self.delay_for(tries)},
+            meta={
+                # What the request asked for, before dont_filter is forced below.
+                "dont_filter_requested": request.dont_filter,
+                **request.meta,
+                "retry_times": tries + 1,
+                "retry_delay": self.delay_for(tries),
+            },
             priority=request.priority - 1,
             dont_filter=True,
         )

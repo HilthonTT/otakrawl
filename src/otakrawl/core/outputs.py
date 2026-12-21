@@ -13,7 +13,8 @@ async def iterate_outputs(result: Any) -> AsyncIterator[Any]:
     """Normalise every callback style into one async stream of outputs."""
     if inspect.isasyncgen(result):
         async for x in result:
-            yield x
+            if x is not None:  # as for the other callback styles
+                yield x
         return
     if inspect.iscoroutine(result):
         result = await result

@@ -122,3 +122,15 @@ def test_pages_that_refuse_ai_input_are_not_sent() -> None:
     with pytest.raises(AIInputDisallowed, match=r"x\.example"):
         asyncio.run(AIExtractor(client=client).extract_response(response, SCHEMA))
     assert messages.calls == []
+
+
+def test_strictify_closes_objects_whatever_their_type_says() -> None:
+    nullable = strictify({"type": ["object", "null"], "properties": {"a": {"type": "string"}}})
+    untyped = strictify({"properties": {"a": {"type": "string"}}})
+    for schema in (nullable, untyped):
+        assert schema["additionalProperties"] is False and schema["required"] == ["a"]
+
+
+def test_chunk_refuses_a_size_too_small_to_hold_anything() -> None:
+    with pytest.raises(ValueError):
+        chunk("abcdef", 2)
