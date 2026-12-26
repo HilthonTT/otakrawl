@@ -9,6 +9,7 @@ description: The otakrawl command for anime lookups, seasons, airing schedules, 
 otakrawl anime lookup "dungeon meshi" --kind manga      # JSON Lines, one merged record per title
 otakrawl anime season fall 2023 --pages 2
 otakrawl anime airing --days 3                          # what airs in the next 3 days
+otakrawl anime airing --user USERNAME                   # only what that AniList user is watching
 otakrawl anime list USERNAME --status current           # a public AniList list
 otakrawl manga chapters https://mangadex.org/title/<id> --lang en --lang fr
 otakrawl markdown https://example.com/post/1 -o post.md

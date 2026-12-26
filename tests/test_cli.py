@@ -199,6 +199,37 @@ def test_airing(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[s
     assert sent["to"] - sent["from"] == 43200
 
 
+def test_airing_for_a_user(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    entries = [{"status": "CURRENT", "progress": 2, "media": {"id": 7}}]
+    slot = {"airingAt": 1767600000, "episode": 3, "media": {"id": 7, "title": {"romaji": "Show"}}}
+
+    def reply(request: Request) -> Any:
+        if b"MediaListCollection" in (request.body or b""):
+            return json_reply({"data": {"MediaListCollection": {"lists": [{"entries": entries}]}}})
+        page = {"pageInfo": {"hasNextPage": False}, "airingSchedules": [slot]}
+        return json_reply({"data": {"Page": page}})
+
+    use_fetcher(monkeypatch, FakeFetcher(reply))
+    code, out, _ = run_cli(capsys, "anime", "airing", "--user", "someone")
+    record = json.loads(out)
+    assert code == cli.EXIT_OK
+    assert (record["episode"], record["progress"], record["user"]) == (3, 2, "someone")
+
+    entries.clear()
+    code, out, err = run_cli(capsys, "anime", "airing", "--user", "someone")
+    assert (code, out) == (cli.EXIT_EMPTY, "")
+    assert "nothing someone is watching airs" in err and "no matches" in err
+
+
+def test_airing_for_an_unknown_user_explains_the_404(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    use_fetcher(monkeypatch, FakeFetcher(lambda r: json_reply({"data": None}, status=404)))
+    code, _, err = run_cli(capsys, "anime", "airing", "--user", "nobody")
+    assert code == cli.EXIT_EMPTY
+    assert "HTTP 404" in err and "private list" in err
+
+
 def test_list_of_unknown_user_explains_the_404(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

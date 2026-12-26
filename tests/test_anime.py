@@ -23,6 +23,7 @@ from otakrawl.sources.anime import (
     MangaDexChapterSpider,
     MangaDexSpider,
     MediaPageSpider,
+    UserAiringSpider,
     chapter_from_mangadex,
     from_anilist,
     from_jikan,
@@ -443,6 +444,57 @@ def test_airing_schedule_needs_an_aware_start() -> None:
         AiringScheduleSpider(start=datetime(2026, 1, 5))
     with pytest.raises(ValueError):
         AiringScheduleSpider(days=0)
+
+
+def _user_airing_api(entries: list[dict[str, Any]], slots: list[dict[str, Any]]) -> FakeFetcher:
+    """AniList with one user's list, and ``slots`` given one per page."""
+
+    def reply(request: Request) -> Any:
+        sent = json.loads(request.body or b"{}")
+        if "MediaListCollection" in sent["query"]:
+            return json_reply({"data": {"MediaListCollection": {"lists": [{"entries": entries}]}}})
+        n = sent["variables"]["page"]
+        page = {"pageInfo": {"hasNextPage": n < len(slots)}, "airingSchedules": slots[n - 1 : n]}
+        return json_reply({"data": {"Page": page}})
+
+    return FakeFetcher(reply)
+
+
+def _slot(media_id: int, episode: int) -> dict[str, Any]:
+    media = {"id": media_id, "type": "ANIME", "title": {"romaji": f"T{media_id}"}}
+    return {"airingAt": 1767600000 + episode, "episode": episode, "media": media}
+
+
+def test_user_airing_asks_only_for_titles_on_the_list() -> None:
+    entries = [
+        {"status": "CURRENT", "progress": 9, "media": {"id": 7}},
+        {"status": "REPEATING", "progress": 2, "media": {"id": 3}},
+    ]
+    fetcher = _user_airing_api(entries, [_slot(7, 11), _slot(3, 4)])
+    # pages=2: the list request must not use up one of the schedule's pages.
+    items, _ = run_spider(UserAiringSpider(" someone ", pages=2), fetcher)
+    first, *rest = [json.loads(r.body or b"{}")["variables"] for r in fetcher.requests]
+    assert first == {"user": "someone", "statuses": ["CURRENT", "REPEATING"]}
+    assert [(v["page"], v["ids"]) for v in rest] == [(1, [3, 7]), (2, [3, 7])]
+    assert [(i["media"]["title"], i["episode"], i["list_status"], i["progress"]) for i in items] == [
+        ("T7", 11, "current", 9),
+        ("T3", 4, "repeating", 2),
+    ]
+
+
+def test_user_airing_with_an_empty_list_never_asks_for_the_schedule() -> None:
+    fetcher = _user_airing_api([], [_slot(1, 1)])
+    items, _ = run_spider(UserAiringSpider("someone"), fetcher)
+    assert items == [] and len(fetcher.requests) == 1
+
+
+def test_user_airing_arguments() -> None:
+    with pytest.raises(ValueError):
+        UserAiringSpider("  ")
+    with pytest.raises(ValueError):
+        UserAiringSpider("someone", statuses=["watching"])
+    with pytest.raises(ValueError):
+        UserAiringSpider("someone", statuses=[])
 
 
 def test_user_list_skips_custom_lists_and_filters_status() -> None:

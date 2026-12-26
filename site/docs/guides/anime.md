@@ -47,6 +47,7 @@ watching = asyncio.run(Engine(AniListUserListSpider("username", statuses=["curre
 | `KitsuSpider`           | Kitsu               | search or the most popular; see the note below                              |
 | `MediaPageSpider`       | any website         | records from JSON-LD on title pages, or from Claude when there is none      |
 | `AiringScheduleSpider`  | AniList             | `{episode, airing_at, media}` per episode in a time window                  |
+| `UserAiringSpider`      | AniList             | an airing slot plus `{user, list_status, progress}`, for one user's list    |
 | `AniListUserListSpider` | AniList             | `{status, score, progress, started, completed, media}` per list entry       |
 | `MangaDexChapterSpider` | MangaDex            | `{chapter, volume, title, language, published_at, groups, url}` per chapter |
 

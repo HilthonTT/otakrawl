@@ -19,6 +19,18 @@ KINDS = ("anime", "manga")
 SEASONS = ("winter", "spring", "summer", "fall")
 
 
+def _choice(name: str, value: str, options: tuple[str, ...]) -> str:
+    """``value`` lower-cased, or a ValueError naming the options (the APIs' own errors are vaguer)."""
+    v = value.strip().lower()
+    if v not in options:
+        raise ValueError(f"{name} must be one of {', '.join(options)}; got {value!r}")
+    return v
+
+
+def _clamp(value: int, high: int) -> int:
+    return max(1, min(value, high))
+
+
 class ApiSpider(Spider):
     """Base for JSON API spiders: honest UA, one worker, numbered pages.
 
@@ -55,7 +67,8 @@ class ApiSpider(Spider):
     def start_requests(self) -> Iterator[Request]:
         yield self._page(1)
 
-    def parse(self, response: Response) -> Iterator[dict[str, Any] | Request]:  # type: ignore[override]
+    def _decode(self, response: Response) -> dict[str, Any]:
+        """The reply's JSON object, or a :class:`SourceError` that says what is wrong with it."""
         try:
             data = response.json()
         except ValueError as exc:
@@ -63,6 +76,10 @@ class ApiSpider(Spider):
         if not isinstance(data, dict):
             raise SourceError(f"{response.url} returned JSON that is not an object")
         self._check(data)
+        return data
+
+    def parse(self, response: Response) -> Iterator[dict[str, Any] | Request]:  # type: ignore[override]
+        data = self._decode(response)
         yield from self._records(data)
         n = response.request.meta["page"]
         if n < self.pages and self._has_next(data, n):

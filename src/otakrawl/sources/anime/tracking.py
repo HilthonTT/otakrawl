@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlencode
 
-from ...core.models import Request
+from ...core.models import Request, Response
 from .records import from_anilist
 from .records.fields import _date, _get, _number
 from .spiders import ANILIST_MEDIA_FIELDS, KINDS, AniListApiSpider, ApiSpider, MangaDexSpider
@@ -58,10 +58,10 @@ class AiringScheduleSpider(AniListApiSpider):
     name = "anilist_airing"
     QUERY = (
         """
-query ($page: Int, $from: Int, $to: Int) {
+query ($page: Int, $from: Int, $to: Int, $ids: [Int]) {
   Page(page: $page, perPage: 50) {
     pageInfo { hasNextPage }
-    airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
+    airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, mediaId_in: $ids, sort: TIME) {
       airingAt episode
       media {"""
         + ANILIST_MEDIA_FIELDS
@@ -264,3 +264,76 @@ class MangaDexChapterSpider(ApiSpider):
     def _has_next(self, data: dict[str, Any], n: int) -> bool:
         end = n * self.limit
         return end < (data.get("total") or 0) and end + self.limit <= self.MAX_WINDOW
+
+
+# --- the airing schedule of one user's list -----------------------------------------------
+
+
+class UserAiringSpider(AiringScheduleSpider):
+    """Upcoming episodes of the anime on a user's public AniList list, soonest first.
+
+    The first request reads the list; the next ones ask for the schedule of those titles
+    only. Each record is an airing slot plus the user's ``list_status`` and ``progress``
+    (episodes watched). A private list or an unknown user makes AniList answer HTTP 404.
+
+    Example::
+
+        UserAiringSpider("username", days=7)
+        UserAiringSpider("username", statuses=["current", "planning"])
+    """
+
+    name = "anilist_user_airing"
+    LIST_QUERY = """
+query ($user: String, $statuses: [MediaListStatus]) {
+  MediaListCollection(userName: $user, type: ANIME, status_in: $statuses) {
+    lists { entries { status progress media { id } } }
+  }
+}"""
+
+    def __init__(
+        self,
+        user: str,
+        days: float = 7,
+        start: datetime | None = None,
+        statuses: Iterable[str] = ("current", "repeating"),
+        include_adult: bool = False,
+        pages: int = 20,
+    ) -> None:
+        super().__init__(days, start, include_adult, pages)
+        if not user.strip():
+            raise ValueError("user must not be empty")
+        self.user: str = user.strip()
+        self.statuses: list[str] = sorted({_choice("status", s, LIST_STATUSES) for s in statuses})
+        if not self.statuses:
+            raise ValueError("statuses must name at least one list status")
+        #: AniList media ID -> the user's list entry; filled by the first reply.
+        self.entries: dict[int, dict[str, Any]] = {}
+
+    def start_requests(self) -> Iterator[Request]:
+        variables = {"user": self.user, "statuses": [s.upper() for s in self.statuses]}
+        body = {"query": self.LIST_QUERY, "variables": variables}
+        yield Request.post_json(self.ENDPOINT, body, callback=self.parse_list, meta={"retry_unsafe": True})
+
+    def parse_list(self, response: Response) -> Iterator[Request]:
+        """Remember the user's titles, then ask for the first page of their schedule."""
+        data = self._decode(response)
+        for group in _get(data, "data", "MediaListCollection", "lists", default=[]):
+            for entry in _get(group, "entries", default=[]):
+                media_id = _get(entry, "media", "id")
+                if media_id is not None:
+                    self.entries[media_id] = entry  # also in a custom list: the same entry again
+        if self.entries:  # without IDs there would be nothing to filter by
+            self.variables["ids"] = sorted(self.entries)
+            yield self._page(1)
+
+    def _records(self, data: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        for record in super()._records(data):
+            entry = self.entries.get(record["media"]["ids"].get("anilist"))
+            if entry is None:
+                continue
+            yield {
+                **record,
+                "user": self.user,
+                "list_status": (entry.get("status") or "").lower() or None,
+                "progress": entry.get("progress"),
+            }

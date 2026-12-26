@@ -11,6 +11,8 @@ All notable changes to otakrawl are listed here. The format follows
 - `HttpFetcher(proxy=...)` sends a crawl through a proxy: its requests, robots.txt and the pages
   rendered in the browser. `BrowserFetcher` and `RobotsTxtMiddleware` take a `proxy` of their own too.
 - `HttpFetcher(max_connections=...)` caps the open connections.
+- `otakrawl anime airing --user NAME`, and `UserAiringSpider` from Python: the coming episodes of the
+  titles on someone's public AniList list, with their progress.
 
 ### Changed
 
@@ -18,6 +20,7 @@ All notable changes to otakrawl are listed here. The format follows
   they hold up a large crawl far less. The state is now an SQLite file, `state.db`; a `state.json` saved
   by an earlier version is still resumed.
 - `AIExtractor` and `BrowserAgent` use `claude-opus-5-6` by default.
+- Command line: a crawl that was answered but found nothing says so, instead of "no response".
 - New logo and banner.
 
 ### Fixed

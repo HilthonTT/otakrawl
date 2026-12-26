@@ -125,6 +125,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = anime.add_parser("airing", help="episodes airing soon, from AniList")
     p.add_argument("--days", type=_positive_number, default=7, help="how far ahead to look (default 7)")
+    p.add_argument("--user", help="only titles this AniList user is watching (needs a public list)")
     p.add_argument("--include-adult", action="store_true")
     _add_common_options(p, command=True)
     p.set_defaults(func=commands.cmd_anime_airing)

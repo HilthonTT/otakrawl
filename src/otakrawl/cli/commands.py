@@ -19,7 +19,12 @@ from ..parsing.markdown import to_markdown
 from ..pipelines.json_lines import json_line
 from ..sources.anime.spiders import AniListSpider, lookup_sources
 from ..sources.anime.spiders.search import crawl_problems
-from ..sources.anime.tracking import AiringScheduleSpider, AniListUserListSpider, MangaDexChapterSpider
+from ..sources.anime.tracking import (
+    AiringScheduleSpider,
+    AniListUserListSpider,
+    MangaDexChapterSpider,
+    UserAiringSpider,
+)
 
 EXIT_OK, EXIT_EMPTY, EXIT_USAGE, EXIT_PARTIAL, EXIT_INTERRUPTED = 0, 1, 2, 3, 130
 
@@ -68,6 +73,8 @@ def _why_empty(stats: Counter[str]) -> str:
         return "the server answered HTTP " + ", ".join(statuses)
     if stats["errors"]:
         return "network or parse error (run with -v for details)"
+    if stats["pages"]:
+        return "the source answered, but had no matches"
     return "no response"
 
 
@@ -142,6 +149,13 @@ def cmd_anime_season(args: argparse.Namespace) -> Outcome:
 
 
 def cmd_anime_airing(args: argparse.Namespace) -> Outcome:
+    if args.user is not None:
+        return _crawl(
+            args,
+            UserAiringSpider(args.user, days=args.days, include_adult=args.include_adult),
+            f"nothing {args.user} is watching airs in the next {args.days:g} days",
+            "unknown user, or a private list",
+        )
     spider = AiringScheduleSpider(days=args.days, include_adult=args.include_adult)
     return _crawl(args, spider, f"nothing airing in the next {args.days:g} days")
 
