@@ -19,18 +19,6 @@ KINDS = ("anime", "manga")
 SEASONS = ("winter", "spring", "summer", "fall")
 
 
-def _choice(name: str, value: str, options: tuple[str, ...]) -> str:
-    """``value`` lower-cased, or a ValueError naming the options (the APIs' own errors are vaguer)."""
-    v = value.strip().lower()
-    if v not in options:
-        raise ValueError(f"{name} must be one of {', '.join(options)}; got {value!r}")
-    return v
-
-
-def _clamp(value: int, high: int) -> int:
-    return max(1, min(value, high))
-
-
 class ApiSpider(Spider):
     """Base for JSON API spiders: honest UA, one worker, numbered pages.
 
