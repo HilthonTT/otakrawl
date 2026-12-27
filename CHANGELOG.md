@@ -60,6 +60,9 @@ All notable changes to otakrawl are listed here. The format follows
   skipping them. `allowed_types` applies to 2xx responses.
 - A `BrowserFetcher` fetch that waits for a free page while Chromium crashes uses the relaunched browser
   instead of failing.
+- An HTML page whose `<meta charset>` wrongly says UTF-16 is read as UTF-8, as in browsers.
+- `to_markdown()` writes no emphasis or links inside code spans, where they would show as `**` and `[]()`,
+  and a line that starts with a code span of three backticks no longer opens a code block.
 
 ## [0.1.1] - 2026-12-21
 

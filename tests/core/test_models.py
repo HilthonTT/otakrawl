@@ -70,6 +70,13 @@ def test_body_charset_is_sniffed_in_html_only() -> None:
     assert page.encoding == "cp1252" and "café" in page.text
 
 
+def test_a_page_that_calls_itself_utf16_in_ascii_is_utf8() -> None:
+    from otakrawl.core import Response
+
+    page = Response("http://x/", 200, {}, '<meta charset="utf-16"><p>café</p>'.encode(), Request("http://x/"))
+    assert "café" in page.text
+
+
 def test_post_json_headers_ignore_case() -> None:
     request = Request.post_json("http://x/", {}, headers={"content-type": "text/plain", "accept": "text/csv"})
     assert request.headers == {"accept": "text/csv", "Content-Type": "application/json"}

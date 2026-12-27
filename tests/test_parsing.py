@@ -388,6 +388,16 @@ def test_markdown_code_with_backticks_and_in_quotes() -> None:
     assert quoted == "> ```\n> def f():\n>     return 1\n> ```\n"
 
 
+def test_markdown_code_spans_hold_no_markup() -> None:
+    html = '<p><code>get(<em>key</em>) -> <a href="/str">str</a></code></p>'
+    assert to_markdown(html, "https://x.example/") == "`get(key) -> str`\n"
+
+
+def test_markdown_a_code_span_does_not_open_a_code_block() -> None:
+    html = "<div><p><code>a``b</code> text</p>\n\n\n    after</div>"
+    assert to_markdown(html) == "```a``b``` text\n\nafter\n"
+
+
 def test_json_ld_inside_a_cdata_comment() -> None:
     for wrapped in ('//<![CDATA[\n{"@type":"X"}\n//]]>', '/*<![CDATA[*/{"@type":"X"}/*]]>*/'):
         html = f'<script type="application/ld+json">{wrapped}</script>'

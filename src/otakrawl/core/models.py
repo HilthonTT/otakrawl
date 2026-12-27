@@ -214,13 +214,14 @@ class Response:
         for bom, encoding in _BOMS:
             if self.body.startswith(bom):
                 return encoding
-        sources = [self.header("content-type") or ""]
+        match = _CHARSET.search(self.header("content-type") or "")
+        if match and (name := _text_encoding(match.group(1))):
+            return name
         if self.is_html:  # in JSON or plain text, "charset=" is just content
-            sources.append(self.body[:2048].decode("ascii", errors="ignore"))
-        for source in sources:
-            match = _CHARSET.search(source)
+            match = _CHARSET.search(self.body[:2048].decode("ascii", errors="ignore"))
             if match and (name := _text_encoding(match.group(1))):
-                return name
+                # A tag that can be read as ASCII is not in UTF-16, whatever it says.
+                return "utf-8" if name.startswith("utf-16") else name
         return "utf-8"
 
     @cached_property

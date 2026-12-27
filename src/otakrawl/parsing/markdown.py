@@ -112,7 +112,8 @@ def to_markdown(html: str, base_url: str = "", only_main: bool = True) -> str:
 
 _HEADING_TAGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 _LIST_ITEM = re.compile(r"^ *(?:-|\d+\.) ")
-_FENCE = re.compile(r"^(`{3,})")
+#: Backticks further on make it a code span, which may start a line too.
+_FENCE = re.compile(r"^(`{3,})[^`]*$")
 _BACKTICKS = re.compile(r"`+")
 
 
@@ -256,6 +257,13 @@ def _code_span(text: str) -> str:
     return f"{ticks}{pad}{text}{pad}{ticks}"
 
 
+def _code_text(el: HtmlElement) -> str:
+    """The text of a code element: Markdown inside code would be shown as it is written."""
+    for br in el.iter("br"):
+        br.tail = "\n" + (br.tail or "")
+    return str(el.text_content())
+
+
 def _render_definitions(el: HtmlElement, base: str, list_depth: int) -> str:
     """A ``<dl>``: each term on a line, and each of its definitions on the next after a colon."""
     for group in [el, *el.iterchildren("div")]:  # a <div> may group a term with its definitions
@@ -323,11 +331,9 @@ def _render(el: HtmlElement, base: str, list_depth: int = 0) -> str:
     if tag in {"em", "i"}:
         return _wrap("*", _inner(el, base, list_depth))
     if tag == "code":
-        return _code_span(_inner(el, base, list_depth))
+        return _code_span(_code_text(el))
     if tag == "pre":
-        for br in el.iter("br"):
-            br.tail = "\n" + (br.tail or "")
-        code = el.text_content().rstrip()
+        code = _code_text(el).rstrip()
         fence = "`" * max(3, len(_fence_for(code)))
         return f"\n\n{fence}\n{code}\n{fence}\n\n"
     if tag == "a":
