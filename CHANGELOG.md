@@ -8,6 +8,8 @@ All notable changes to otakrawl are listed here. The format follows
 
 ### Added
 
+- `otakrawl mcp`: an MCP server that gives Claude and other assistants the anime and manga lookups as
+  tools. Needs the `mcp` extra.
 - `HttpFetcher(proxy=...)` sends a crawl through a proxy: its requests, robots.txt and the pages
   rendered in the browser. `BrowserFetcher` and `RobotsTxtMiddleware` take a `proxy` of their own too.
 - `HttpFetcher(max_connections=...)` caps the open connections.

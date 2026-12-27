@@ -73,13 +73,13 @@ def _add_common_options(parser: argparse.ArgumentParser, *, command: bool, engin
         "--cache",
         metavar="DIR",
         default=default(None),
-        help="keep responses in DIR for 24 hours and replay them instead of fetching again (not for map)",
+        help="keep responses in DIR for 24 hours and replay them instead of fetching (not for map or mcp)",
     )
     parser.add_argument(
         "--stats",
         action="store_true",
         default=default(False),
-        help="print the crawl's counters as JSON to stderr at the end (not for map)",
+        help="print the crawl's counters as JSON to stderr at the end (not for map or mcp)",
     )
 
 
@@ -102,6 +102,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=_positive_int, default=5000)
     _add_common_options(p, command=True, engine=False)
     p.set_defaults(func=commands.cmd_map)
+
+    p = sub.add_parser("mcp", help="serve the anime and manga lookups to an AI assistant (MCP on stdio)")
+    _add_common_options(p, command=True)
+    p.set_defaults(func=commands.cmd_mcp)
 
     anime = sub.add_parser("anime", help="anime/manga metadata").add_subparsers(
         dest="anime_command", required=True

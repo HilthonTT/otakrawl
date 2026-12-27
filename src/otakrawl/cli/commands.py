@@ -172,3 +172,19 @@ def cmd_manga_chapters(args: argparse.Namespace) -> Outcome:
         args.manga, languages=args.lang or ["en"], pages=args.pages, newest_first=not args.oldest_first
     )
     return _crawl(args, spider, f"no chapters for {args.manga}")
+
+
+def cmd_mcp(args: argparse.Namespace) -> Outcome:
+    # stdout carries the protocol, so there is no result to write or count.
+    options = (("--output", args.output), ("--cache", args.cache), ("--stats", args.stats))
+    unsupported = [flag for flag, value in options if value]
+    if unsupported:
+        raise ValueError(f"mcp does not support {' or '.join(unsupported)}")
+    try:
+        from ..mcp_server import server  # deferred: an optional extra
+    except ImportError as exc:
+        raise ValueError(
+            f'the MCP server needs Python 3.11 or later and: pip install "otakrawl[mcp]" ({exc})'
+        ) from exc
+    server.run()  # until the assistant closes stdin
+    return Outcome()

@@ -75,6 +75,7 @@ export default defineConfig({
           items: [
             { text: "Sources and records", link: guide("anime") },
             { text: "Command line", link: guide("cli") },
+            { text: "MCP server", link: guide("mcp") },
           ],
         },
         {

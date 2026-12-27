@@ -5,7 +5,7 @@ import logging
 import sys
 import time
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -205,7 +205,7 @@ class Engine:
         log.info("Finished %s:%s", self.spider.name, dict(self.stats))
         return self.items
 
-    async def stream(self, buffer: int = 100) -> AsyncIterator[Item]:
+    async def stream(self, buffer: int = 100) -> AsyncGenerator[Item, None]:
         """Run the crawl and yield each item as soon as it leaves the pipelines.
 
         Items are not collected (as with ``keep_items=False``). At most ``buffer``

@@ -8,6 +8,7 @@ Commands:
     anime airing [--days N]          Episodes airing in the next N days, soonest first (JSON Lines).
     anime list USER                  A user's public AniList anime or manga list (JSON Lines).
     manga chapters ID_OR_URL         A manga's chapters on MangaDex, newest first (JSON Lines).
+    mcp                              Serve the lookups to an AI assistant (MCP on stdin and stdout).
 
 Options such as -o may come before or after the command.
 

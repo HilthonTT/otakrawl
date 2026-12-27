@@ -38,6 +38,7 @@ Optional extras:
 | `browser` | [Playwright](https://playwright.dev/python/)     | `BrowserFetcher` and escalation of blocked pages          |
 | `ai`      | [anthropic](https://pypi.org/project/anthropic/) | Claude-powered extraction (`AIExtractor`, `BrowserAgent`) |
 | `http2`   | [h2](https://pypi.org/project/h2/)               | `HttpFetcher(http2=True)`                                 |
+| `mcp`     | [mcp](https://pypi.org/project/mcp/)             | `otakrawl mcp`, the [MCP server](/docs/guides/mcp)        |
 | `all`     | all of the above                                 |                                                           |
 
 ```bash
