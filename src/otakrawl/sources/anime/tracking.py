@@ -85,11 +85,12 @@ query ($page: Int, $from: Int, $to: Int, $ids: [Int]) {
         begin = start or datetime.now(timezone.utc)
         if begin.tzinfo is None:
             raise ValueError("start needs a time zone, e.g. datetime(..., tzinfo=timezone.utc)")
+        try:
+            end = begin + timedelta(days=days)
+        except OverflowError as exc:
+            raise ValueError(f"days is too large: {days:g}") from exc
         self.include_adult = include_adult
-        self.variables = {
-            "from": int(begin.timestamp()),
-            "to": int((begin + timedelta(days=days)).timestamp()),
-        }
+        self.variables = {"from": int(begin.timestamp()), "to": int(end.timestamp())}
 
     def _records(self, data: dict[str, Any]) -> Iterator[dict[str, Any]]:
         for slot in self._page_data(data).get("airingSchedules") or []:

@@ -64,6 +64,12 @@ def test_mangadex_for_anime_is_a_usage_error(capsys: pytest.CaptureFixture[str])
     assert "only lists manga" in err and out == ""
 
 
+def test_a_window_past_the_calendar_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
+    code, out, err = run_cli(capsys, "anime", "airing", "--days", "1e12")
+    assert code == cli.EXIT_USAGE
+    assert "days is too large" in err and out == ""
+
+
 def test_bad_mangadex_id_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
     code, _, err = run_cli(capsys, "manga", "chapters", "one piece")
     assert code == cli.EXIT_USAGE
