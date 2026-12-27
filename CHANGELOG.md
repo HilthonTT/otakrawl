@@ -6,6 +6,8 @@ All notable changes to otakrawl are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### Added
 
 - `otakrawl mcp`: an MCP server that gives Claude and other assistants the anime and manga lookups as
