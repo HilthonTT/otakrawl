@@ -108,9 +108,9 @@ chapters = asyncio.run(
 watching = asyncio.run(Engine(AniListUserListSpider("username", statuses=["current"])).run())
 ```
 
-The command line does the same: `otakrawl anime lookup "dungeon meshi" --kind manga`. So does an
+The command line does the same: `otakrawl anime lookup "dungeon meshi" --kind manga`. So do an
 [MCP server](https://hilthontt.github.io/otakrawl/docs/guides/mcp) for Claude and other assistants
-(`otakrawl mcp`).
+(`otakrawl mcp`), and a [web API](https://hilthontt.github.io/otakrawl/docs/guides/web-api) with free keys.
 
 ## Documentation
 
@@ -119,6 +119,7 @@ The full guide and API reference are at **https://hilthontt.github.io/otakrawl/*
 - [Anime and manga](https://hilthontt.github.io/otakrawl/docs/guides/anime)
 - [Command line](https://hilthontt.github.io/otakrawl/docs/guides/cli)
 - [MCP server](https://hilthontt.github.io/otakrawl/docs/guides/mcp)
+- [Web API](https://hilthontt.github.io/otakrawl/docs/guides/web-api)
 - [Parsing](https://hilthontt.github.io/otakrawl/docs/guides/parsing)
 - [Mapping a site](https://hilthontt.github.io/otakrawl/docs/guides/mapping)
 - [Spiders and crawls](https://hilthontt.github.io/otakrawl/docs/guides/crawling)
@@ -131,7 +132,7 @@ The full guide and API reference are at **https://hilthontt.github.io/otakrawl/*
 ## Development
 
 ```bash
-pip install -e ".[dev,mcp]"
+pip install -e ".[dev,mcp,web]"
 pytest -m "not network" --cov   # tests marked "network" call the live APIs; CI needs 90% coverage
 ruff check src tests scripts
 ruff format --check src tests scripts

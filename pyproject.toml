@@ -48,6 +48,8 @@ browser = ["playwright>=1.45"]
 http2 = ["httpx[http2]>=0.27"]
 # The MCP SDK needs Python 3.11; on 3.10 this extra installs nothing and `otakrawl mcp` says why.
 mcp = ["mcp>=2.4,<3; python_version >= '3.11'"]
+# The web API (src/otakrawl/web). It runs on any ASGI server; Vercel brings its own.
+web = ["fastapi>=0.160,<1", "asyncpg>=0.31,<1"]
 all = ["otakrawl[ai,browser,http2,mcp]"]
 # The site itself is VitePress (site/, built with npm); Python only generates its API reference.
 docs = ["griffe>=1.5,<3"]
@@ -63,6 +65,11 @@ dev = [
 
 [project.scripts]
 otakrawl = "otakrawl.cli:main"
+
+# Where Vercel finds the web API: a path from here, hence "src". vercel.json installs its extra and
+# schedules the cleanup.
+[tool.vercel]
+entrypoint = "src.otakrawl.web.main:app"
 
 [tool.hatch.version]
 path = "src/otakrawl/__init__.py"

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "installCommand": "uv sync --no-dev --extra web",
+  "crons": [
+    {
+      "path": "/internal/cleanup",
+      "schedule": "17 4 * * *"
+    }
+  ]
+}

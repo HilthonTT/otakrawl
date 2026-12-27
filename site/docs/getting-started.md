@@ -40,6 +40,7 @@ Optional extras:
 | `http2`   | [h2](https://pypi.org/project/h2/)               | `HttpFetcher(http2=True)`                                 |
 | `mcp`     | [mcp](https://pypi.org/project/mcp/)             | `otakrawl mcp`, the [MCP server](/docs/guides/mcp)        |
 | `all`     | all of the above                                 |                                                           |
+| `web`     | [fastapi](https://fastapi.tiangolo.com/), asyncpg | Hosting the [web API](/docs/guides/web-api) yourself      |
 
 ```bash
 pip install "otakrawl[browser]"

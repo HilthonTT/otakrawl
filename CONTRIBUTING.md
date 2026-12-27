@@ -9,7 +9,7 @@ git clone https://github.com/HilthonTT/otakrawl
 cd otakrawl
 python -m venv .venv
 .venv/Scripts/activate        # Windows; on macOS and Linux: source .venv/bin/activate
-pip install -e ".[dev,mcp]"
+pip install -e ".[dev,mcp,web]"
 pre-commit install            # optional: run ruff and mypy before every commit (pip install pre-commit)
 ```
 

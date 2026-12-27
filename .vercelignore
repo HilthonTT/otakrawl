@@ -1,0 +1,8 @@
+# Only the package is needed to run the web API.
+/.github
+/assets
+/scripts
+/site
+/tests
+.env
+.env.*
