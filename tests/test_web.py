@@ -211,6 +211,13 @@ def test_on_vercel_the_address_comes_from_its_header() -> None:
     assert len(api.store.hits) == 4  # the two in one IPv6 /64 are one customer
 
 
+def test_ipv4_written_as_ipv6_is_still_one_address_each() -> None:
+    api = Api(Settings("postgresql://unused", SECRET, on_vercel=True))
+    for ip in ("1.1.1.1", "::ffff:1.1.1.1", "::ffff:2.2.2.2"):
+        assert api.request("POST", "/v1/keys", headers={"X-Real-IP": ip}).status_code == 201
+    assert sorted(hits for hits, _ in api.store.hits.values()) == [1, 2]
+
+
 def test_requests_are_limited_by_key(api: Api) -> None:
     key, other = api.new_key(), api.new_key()
     for left in reversed(range(security.KEY_LIMIT)):
@@ -231,6 +238,12 @@ def test_a_repeated_lookup_comes_from_the_cache(api: Api, calls: list[Any]) -> N
     assert len(calls) == 1
 
 
+def test_a_default_written_out_is_the_same_lookup(api: Api, calls: list[Any]) -> None:
+    key = api.new_key()
+    assert api.get("/v1/airing", key).status_code == api.get("/v1/airing?days=7", key).status_code == 200
+    assert len(calls) == 1
+
+
 def test_new_lookups_are_limited_by_key(api: Api, calls: list[Any]) -> None:
     key = api.new_key()
     replies = [api.get(f"/v1/titles?query={n}", key).status_code for n in range(web_app.FETCH_LIMIT + 1)]
@@ -246,6 +259,8 @@ def test_all_callers_together_stay_within_the_limit_of_a_source(
     reply = api.get("/v1/airing", second)
     assert (reply.status_code, error_code(reply)) == (503, "source_busy")
     assert "retry-after" in reply.headers
+    api.store.now += timedelta(seconds=49.6)  # 10.4 seconds left: after 10 it would still be busy
+    assert api.get("/v1/airing", second).headers["retry-after"] == "11"
     assert api.get(f"/v1/manga/{MANGA_ID}/chapters", second).status_code == 200
 
 

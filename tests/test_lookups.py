@@ -157,6 +157,13 @@ def test_an_empty_answer_does_not_cut_the_others_short(monkeypatch: pytest.Monke
         asyncio.run(lookups.find_titles("frieren"))
 
 
+def test_a_search_no_source_answers_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lookups, "TIMEOUT", 0.05)
+    search_with(monkeypatch, {"anilist": None, "jikan": None})
+    with pytest.raises(SourceTimeout, match="No source"):
+        asyncio.run(lookups.find_titles("frieren"))
+
+
 def test_manga_is_searched_on_mangadex_too(monkeypatch: pytest.MonkeyPatch) -> None:
     empty = LookupResult()
     search_with(monkeypatch, {"anilist": empty, "jikan": empty, "mangadex": found("mangadex")})

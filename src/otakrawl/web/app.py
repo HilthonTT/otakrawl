@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -71,7 +72,7 @@ class SeasonParams(Params):
 
 
 class AiringParams(Params):
-    days: Annotated[float, Field(gt=0, le=31, description="How far ahead to look.")] = 7
+    days: Annotated[float, Field(gt=0, le=31, description="How far ahead to look.")] = 7.0
     user: Annotated[
         UserName | None, Field(description="Only what this AniList user is watching (public lists).")
     ] = None
@@ -186,7 +187,7 @@ async def _answer(
     await limit(store, f"fetch:{key.id}", FETCH_LIMIT, MINUTE, message)
     hits, seconds = await store.hit(f"source:{source}", MINUTE, cost)
     if hits > SOURCE_LIMITS[source]:
-        headers = {"Retry-After": str(max(1, round(seconds)))}
+        headers = {"Retry-After": str(max(1, math.ceil(seconds)))}
         raise ApiError(503, "source_busy", f"Too many people are using {source}. Try again soon.", headers)
     body = (await lookup(*args)).as_dict()
     await store.cache(name, body, INCOMPLETE_CACHE_SECONDS if "incomplete" in body else CACHE_SECONDS)

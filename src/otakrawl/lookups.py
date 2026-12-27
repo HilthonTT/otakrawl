@@ -146,7 +146,10 @@ async def _collect(
 
 
 async def _search(query: str, kind: Kind, sources: list[str]) -> dict[str, LookupResult]:
-    """What each source found. One that is too slow has a problem instead of records."""
+    """What each source found. One that is too slow has a problem instead of records.
+
+    ``SourceTimeout`` if all of them are.
+    """
     loop = asyncio.get_running_loop()
     tasks = {s: asyncio.create_task(lookup_sources(query, kind=kind, sources=s)) for s in sources}
     pending = set(tasks.values())
@@ -165,6 +168,8 @@ async def _search(query: str, kind: Kind, sources: list[str]) -> dict[str, Looku
             task.cancel()
         await asyncio.gather(*pending, return_exceptions=True)
     late = f"no answer within {loop.time() - started:.0f} seconds"
+    if len(pending) == len(tasks):
+        raise SourceTimeout(f"No source answered within {TIMEOUT:g} seconds")
     return {s: LookupResult(problems={s: late}) if t in pending else t.result() for s, t in tasks.items()}
 
 

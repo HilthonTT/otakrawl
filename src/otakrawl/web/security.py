@@ -91,8 +91,11 @@ def client_bucket(request: Request, settings: Settings) -> str:
         address = request.headers.get("x-real-ip", address)
     try:
         ip = ipaddress.ip_address(address)
-        if ip.version == 6:  # one customer has at least a whole /64
-            address = str(ipaddress.ip_network((ip, 64), strict=False))
+        if isinstance(ip, ipaddress.IPv6Address):
+            if ip.ipv4_mapped is not None:  # ::ffff:1.2.3.4, how a dual-stack socket writes IPv4
+                address = str(ip.ipv4_mapped)
+            else:  # one customer has at least a whole /64
+                address = str(ipaddress.IPv6Network((int(ip), 64), strict=False))
     except ValueError:
         pass
     digest = hmac.new(settings.cron_secret.encode(), f"ip:{address}".encode(), hashlib.sha256)
