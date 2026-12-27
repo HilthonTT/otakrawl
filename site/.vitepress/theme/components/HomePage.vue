@@ -139,7 +139,7 @@ const steps = [
         </div>
         <div class="actions">
           <a class="ok-btn ok-btn-primary" :href="withBase('/docs/getting-started')">Get started</a>
-          <a class="ok-btn ok-btn-alt" :href="withBase('/docs/api/')">API reference</a>
+          <a class="ok-btn ok-btn-alt" :href="withBase('/playground')">Get an API key</a>
         </div>
         <p class="fine">
           <template v-if="version">{{ version }} · </template>MIT License · Python 3.10+ ·

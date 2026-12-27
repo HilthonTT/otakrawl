@@ -5,10 +5,9 @@ description: otakrawl's lookups over HTTP, with free API keys. Endpoints, limits
 
 # Web API
 
-The lookups are also a small HTTP API. Create a free key, then send it with every request:
+The lookups are also a small HTTP API. [Create a free key](/playground), then send it with every request:
 
 ```bash
-curl -X POST "https://YOUR-API/v1/keys"
 curl -H "Authorization: Bearer $OTAKRAWL_KEY" "https://YOUR-API/v1/titles?query=frieren"
 ```
 
@@ -62,11 +61,14 @@ It runs on Vercel with a [Neon](https://neon.com) Postgres database.
 2. Import the repository in Vercel, and set `DATABASE_URL` (the pooled one) and `CRON_SECRET` there.
    Set `ALLOWED_ORIGINS` too if pages of your own site call the API: browsers are refused everywhere else.
 3. Deploy. `vercel.json` installs the `web` extra and deletes idle keys every day.
+4. Build this site with `API_URL` set to the address of the API (for GitHub Pages: a repository variable
+   of that name).
 
-To run it on your computer:
+To run it on your computer, allow the site's development server and start both:
 
 ```bash
-uv run --extra web --with uvicorn --env-file .env uvicorn otakrawl.web.main:app
+uv run --extra web --with uvicorn --env-file .env uvicorn otakrawl.web.main:app   # with ALLOWED_ORIGINS=http://localhost:5173
+npm --prefix site run dev
 ```
 
 ::: warning Outside Vercel

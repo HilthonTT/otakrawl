@@ -8,6 +8,11 @@ const repo = "https://github.com/HilthonTT/otakrawl";
 const base = withSlashes(process.env.DOCS_BASE || "/otakrawl/");
 const siteUrl = (process.env.DOCS_SITE_URL || "https://hilthontt.github.io/otakrawl/").replace(/\/?$/, "/");
 
+// Where the web API runs (src/otakrawl/web), for the playground. "npm run dev" uses a local one.
+const apiUrl = (
+  process.env.API_URL || (process.argv.includes("build") ? "" : "http://localhost:8000")
+).replace(/\/+$/, "");
+
 const version =
   readFileSync(new URL("../../src/otakrawl/__init__.py", import.meta.url), "utf8").match(
     /__version__\s*=\s*"([^"]+)"/,
@@ -47,12 +52,14 @@ export default defineConfig({
 
   themeConfig: {
     version,
+    apiUrl,
     logo: { src: "/media/brand/mark-flat.svg", alt: "" },
     siteTitle: "otakrawl",
 
     nav: [
       { text: "Guide", link: "/docs/getting-started", activeMatch: "^/docs/(getting-started|guides/|development)" },
-      { text: "API", link: "/docs/api/", activeMatch: "^/docs/api/" },
+      { text: "Reference", link: "/docs/api/", activeMatch: "^/docs/api/" },
+      { text: "Web API", link: "/playground" },
       { text: "Changelog", link: "/changelog" },
       {
         text: version ? `v${version}` : "Links",

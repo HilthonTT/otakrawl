@@ -2,6 +2,7 @@ import DefaultTheme from "vitepress/theme";
 import { nextTick, onMounted, watch } from "vue";
 import { useRoute } from "vitepress";
 import type { Theme } from "vitepress";
+import ApiPlayground from "./components/ApiPlayground.vue";
 import HomePage from "./components/HomePage.vue";
 import "./style.css";
 
@@ -29,6 +30,7 @@ export default {
     );
   },
   enhanceApp({ app }) {
+    app.component("ApiPlayground", ApiPlayground);
     app.component("HomePage", HomePage);
   },
 } satisfies Theme;
