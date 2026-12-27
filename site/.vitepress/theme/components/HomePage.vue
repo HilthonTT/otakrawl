@@ -31,11 +31,13 @@ onMounted(restart);
 onBeforeUnmount(() => timer && clearInterval(timer));
 
 const copied = ref(false);
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 async function copyInstall() {
   try {
     await navigator.clipboard.writeText(INSTALL);
     copied.value = true;
-    setTimeout(() => (copied.value = false), 1800);
+    clearTimeout(copiedTimer); // a second click starts the time again
+    copiedTimer = setTimeout(() => (copied.value = false), 1800);
   } catch {
     // Clipboard refused (insecure context): the command stays visible to copy by hand.
   }
@@ -154,10 +156,10 @@ const steps = [
         @focusout="paused = false"
       >
         <div class="stage">
-          <figure class="layer banner" :class="{ active: slide === 0 }" :aria-hidden="slide !== 0">
+          <figure class="layer banner" :class="{ active: slide === 0 }" :inert="slide !== 0">
             <img :src="withBase('/media/brand/banner.webp')" alt="otakrawl" width="2400" height="1260" fetchpriority="high" />
           </figure>
-          <figure class="layer ok-window term" :class="{ active: slide === 1 }" :aria-hidden="slide !== 1">
+          <figure class="layer ok-window term" :class="{ active: slide === 1 }" :inert="slide !== 1">
             <div class="ok-titlebar" aria-hidden="true"><i></i><i></i><i></i><span>otakrawl</span></div>
             <pre><code><span class="c">$</span> otakrawl anime lookup frieren --kind anime
 <span class="p">{</span><span class="k">"title"</span>: <span class="s">"Sousou no Frieren"</span>, <span class="k">"title_english"</span>: <span class="s">"Frieren: Beyond Journey's End"</span>,

@@ -13,6 +13,7 @@ const key = ref("");
 const isNew = ref(false);
 const shown = ref(false);
 const copied = ref("");
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 const keyBusy = ref(false);
 const keyMessage = ref("");
 
@@ -87,11 +88,17 @@ async function copy(what: string, text: string) {
   try {
     await navigator.clipboard.writeText(text);
     copied.value = what;
-    setTimeout(() => (copied.value = ""), 1800);
+    clearTimeout(copiedTimer); // a second click starts the time again
+    copiedTimer = setTimeout(() => (copied.value = ""), 1800);
   } catch {
     // Clipboard refused (insecure context): the text stays visible to copy by hand.
     shown.value = true;
   }
+}
+
+function keyEdited() {
+  isNew.value = false;
+  keyMessage.value = ""; // it was about the key before
 }
 
 // --- requests
@@ -155,7 +162,7 @@ async function send() {
           placeholder="Paste a key, or create one"
           autocomplete="off"
           spellcheck="false"
-          @input="isNew = false"
+          @input="keyEdited"
         />
         <template v-if="key">
           <button type="button" class="ok-btn ok-btn-alt" :aria-pressed="shown" @click="shown = !shown">
@@ -371,6 +378,7 @@ select:focus-visible,
   margin: 12px 0 0;
   padding: 16px;
   overflow: auto;
+  border: 1px solid var(--vp-c-divider);
   border-radius: 10px;
   background: var(--vp-code-block-bg);
   font-size: 13px;
@@ -387,6 +395,10 @@ select:focus-visible,
 @media (max-width: 640px) {
   .panel {
     padding: 16px;
+  }
+  input,
+  select {
+    font-size: 16px; /* below this, iOS zooms in on a field that gets the focus */
   }
 }
 </style>

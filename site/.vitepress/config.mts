@@ -110,7 +110,7 @@ export default defineConfig({
             { text: "Overview", link: api("") },
             { text: "otakrawl.core", link: api("core") },
             { text: "otakrawl.downloader", link: api("downloader") },
-            { text: "otakrawl.downloader.middlewares", link: api("middlewares") },
+            { text: "otakrawl.downloader.<wbr>middlewares", link: api("middlewares") },
             { text: "otakrawl.pipelines", link: api("pipelines") },
             { text: "otakrawl.parsing", link: api("parsing") },
             { text: "otakrawl.mapper", link: api("mapper") },
