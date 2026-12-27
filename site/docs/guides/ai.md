@@ -83,7 +83,7 @@ closed without the model seeing it. `obey_robots=False` turns the robots.txt and
 Both tools count their tokens in `usage`: `AIExtractor` over its lifetime, `BrowserAgent` per run.
 
 ```python
-print(agent.usage)        # TokenUsage(requests=4, input_tokens=..., output_tokens=..., ...)
+print(agent.usage)  # TokenUsage(requests=4, input_tokens=..., output_tokens=..., ...)
 print(agent.usage.spent)  # what token_budget counts: everything but cache reads
 ```
 

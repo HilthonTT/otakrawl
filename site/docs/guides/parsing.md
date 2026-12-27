@@ -19,10 +19,10 @@ link on the page as an absolute URL, resolved against the page's `<base href>` w
 Queries can also select text and attributes:
 
 ```python
-sel.css("a.next::attr(href)").get()      # an attribute, as in Scrapy
-sel.css("h1::text").getall()             # text directly inside, not in nested elements
+sel.css("a.next::attr(href)").get()  # an attribute, as in Scrapy
+sel.css("h1::text").getall()  # text directly inside, not in nested elements
 sel.xpath("//a/@href").getall()
-sel.xpath("count(//li)").get()           # "12"
+sel.xpath("count(//li)").get()  # "12"
 ```
 
 In an element's `.text`, `<br>` and block elements separate words, and scripts and styles inside it

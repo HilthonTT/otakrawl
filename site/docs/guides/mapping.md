@@ -10,12 +10,12 @@ from otakrawl.mapper import map_site
 
 urls = await map_site(
     "https://example.com",
-    include=["*/blog/*"],     # shell-style patterns; keep a URL if any matches
-    exclude=["*/tag/*"],      # ...and none of these do
+    include=["*/blog/*"],  # shell-style patterns; keep a URL if any matches
+    exclude=["*/tag/*"],  # ...and none of these do
     limit=5000,
     user_agent="MyBot/1.0 (+https://me.example)",  # default: otakrawl's own
     obey_robots=True,
-    delay=0.25,               # seconds between two requests, or the site's Crawl-delay if longer
+    delay=0.25,  # seconds between two requests, or the site's Crawl-delay if longer
 )
 ```
 

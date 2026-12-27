@@ -82,7 +82,11 @@ Every source gives records of one shape, merged across AniList, MyAnimeList (Jik
 import asyncio
 from otakrawl.core import Engine
 from otakrawl.sources.anime import (
-    AiringScheduleSpider, AniListSpider, AniListUserListSpider, MangaDexChapterSpider, lookup,
+    AiringScheduleSpider,
+    AniListSpider,
+    AniListUserListSpider,
+    MangaDexChapterSpider,
+    lookup,
 )
 
 # Search AniList and Jikan (plus MangaDex for manga) at once; one merged record per title.
@@ -95,7 +99,9 @@ fall = asyncio.run(Engine(AniListSpider(season="fall", year=2023, pages=2)).run(
 airing = asyncio.run(Engine(AiringScheduleSpider(days=7)).run())
 
 # The newest English chapters of a manga, from its MangaDex ID or URL.
-chapters = asyncio.run(Engine(MangaDexChapterSpider("https://mangadex.org/title/a1c7c817-4e59-43b7-9365-09675a149a6f")).run())
+chapters = asyncio.run(
+    Engine(MangaDexChapterSpider("https://mangadex.org/title/a1c7c817-4e59-43b7-9365-09675a149a6f")).run()
+)
 
 # Someone's public AniList list: status, progress and score, with the full title record.
 watching = asyncio.run(Engine(AniListUserListSpider("username", statuses=["current"])).run())

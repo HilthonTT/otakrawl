@@ -74,8 +74,8 @@ engine = Engine(
     BlogSpider(),
     concurrency=8,
     pipelines=[JsonLinesPipeline("posts.jsonl")],
-    keep_items=False,          # the pipeline writes them out: don't also keep them in memory
-    job_dir="jobs/blog",       # resumable: Ctrl+C now, run again later to continue
+    keep_items=False,  # the pipeline writes them out: don't also keep them in memory
+    job_dir="jobs/blog",  # resumable: Ctrl+C now, run again later to continue
     cache_dir=".otakrawl_cache",  # replay responses from disk for 24 hours
 )
 await engine.run()
