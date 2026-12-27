@@ -144,8 +144,9 @@ class BrowserFetcher(BaseFetcher):
     async def fetch(self, request: Request) -> Response:
         if request.method.upper() != "GET":
             raise ValueError(f"BrowserFetcher only supports GET, got {request.method} for {request.url}")
-        await self._ensure_started()
         async with self._pages:
+            # Not before waiting for a page: the browser may crash and be closed in the meantime.
+            await self._ensure_started()
             return await self._render(request)
 
     def _router(self, request: Request) -> Any:

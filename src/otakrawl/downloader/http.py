@@ -66,9 +66,9 @@ class HttpFetcher(BaseFetcher):
         http2: Speak HTTP/2 where the server offers it (needs ``otakrawl[http2]``).
         max_body_size: Largest body in bytes; a larger one raises
             :class:`~otakrawl.exceptions.ResponseSkipped` (``None`` = no limit).
-        allowed_types: Media types to download, as shell-style patterns; others raise
-            :class:`~otakrawl.exceptions.ResponseSkipped`. Defaults to :data:`TEXT_TYPES`;
-            ``None`` downloads everything (images, archives...).
+        allowed_types: Media types to download, as shell-style patterns; a 2xx response of
+            another type raises :class:`~otakrawl.exceptions.ResponseSkipped`. Defaults to
+            :data:`TEXT_TYPES`; ``None`` downloads everything (images, archives...).
         follow_redirects: Follow redirects inside the fetch. Off by default: in a crawl,
             :class:`~otakrawl.downloader.middlewares.RedirectMiddleware` follows them one
             hop at a time, so that robots.txt, ``allowed_domains`` and the duplicate
@@ -132,7 +132,8 @@ class HttpFetcher(BaseFetcher):
             request.method, request.url, headers=request.headers, content=request.body
         ) as r:
             mime = r.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-            if not self.type_allowed(mime):
+            # Redirects and errors are handled by their status, whatever type they claim to have.
+            if r.is_success and not self.type_allowed(mime):
                 raise ResponseSkipped(request.url, "content_type", mime)
             limit = self.max_body_size
             declared = r.headers.get("content-length", "")

@@ -42,6 +42,12 @@ def test_fetcher_skips_binary_types() -> None:
     assert _fetch(HttpFetcher(allowed_types=None), zipped).body == b"PK"
 
 
+@pytest.mark.parametrize("status", [302, 503])
+def test_redirects_and_errors_are_kept_whatever_their_type(status: int) -> None:
+    headers = {"Content-Type": "application/octet-stream", "Location": "/b"}
+    assert _fetch(HttpFetcher(), httpx.Response(status, headers=headers)).status == status
+
+
 def test_fetcher_refuses_oversized_bodies() -> None:
     declared = httpx.Response(200, headers={"Content-Type": "text/html"}, content=b"x" * 100)
     with pytest.raises(ResponseSkipped, match="100 bytes"):

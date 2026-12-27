@@ -265,6 +265,26 @@ def test_a_disconnected_browser_is_relaunched() -> None:
     assert launches == [1]  # a live browser is kept
 
 
+def test_a_fetch_waiting_for_a_page_survives_a_crash() -> None:
+    page = FakePage()
+    fetcher = browser_with(page, max_open_pages=1)
+
+    async def start() -> None:
+        fresh = browser_with(page)
+        fetcher._pw, fetcher._browser, fetcher._context = fresh._pw, fresh._browser, fresh._context
+
+    fetcher._start = start
+
+    async def go() -> Response:
+        async with fetcher._pages:  # the only page is taken
+            waiting = asyncio.create_task(fetcher.fetch(Request("https://site.example/")))
+            await asyncio.sleep(0.01)
+            await fetcher.close()  # what another fetch does with a crashed browser
+        return await waiting
+
+    assert asyncio.run(go()).status == 201
+
+
 def test_browser_fetcher_refuses_post_and_reports_close_errors() -> None:
     fetcher = browser_with(FakePage())
     with pytest.raises(ValueError, match="only supports GET"):

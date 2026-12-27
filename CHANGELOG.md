@@ -56,6 +56,10 @@ All notable changes to otakrawl are listed here. The format follows
   nested inside a `<div>` and text placed directly in a `<ul>`, and keeps `<br>` and blank lines in code
   blocks. Links around a heading, or with spaces or unbalanced brackets, are valid Markdown.
 - `Request.follow()` and `Response.follow()` ignore spaces around a link.
+- `HttpFetcher` follows redirects and retries errors whose `Content-Type` is not a text type, instead of
+  skipping them. `allowed_types` applies to 2xx responses.
+- A `BrowserFetcher` fetch that waits for a free page while Chromium crashes uses the relaunched browser
+  instead of failing.
 
 ## [0.1.1] - 2026-12-21
 
