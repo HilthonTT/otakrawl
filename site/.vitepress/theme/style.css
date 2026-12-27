@@ -39,6 +39,7 @@
 
   --ok-stage: #f1e6ed;
   --ok-dot: #d6c3cf;
+  --ok-thumb-rest: #c9a9bc;
   --ok-shadow: 0 30px 80px rgb(120 30 80 / 0.16), 0 0 0 1px rgb(120 30 80 / 0.05);
 }
 
@@ -77,6 +78,7 @@
 
   --ok-stage: #221a26;
   --ok-dot: #4a3c50;
+  --ok-thumb-rest: #5d4a64;
   --ok-shadow: 0 40px 120px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.03);
 }
 
@@ -90,16 +92,54 @@
   letter-spacing: -0.02em;
 }
 
+/* Scrollbars: a rounded thumb that floats on whatever is behind it. Not on touch screens, whose own
+   scrollbars take no room and fade. */
+:root {
+  --ok-thumb: var(--ok-thumb-rest);
+}
+
+@media (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    min-width: 40px;
+    min-height: 40px;
+    border: 3px solid transparent; /* see-through, so that the thumb looks thinner than its track */
+    border-radius: 999px;
+    background: var(--ok-thumb) padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--vp-c-brand-3);
+  }
+}
+
+/* Firefox. Only there: in Chrome these properties would turn the rules above off. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ok-thumb) transparent;
+  }
+}
+
 /* Sidebar: quiet scrollbar, small-caps group titles, pill-shaped items. */
 .VPSidebar {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
+  --ok-thumb: transparent;
   scrollbar-gutter: stable;
 }
 
 .VPSidebar:hover,
 .VPSidebar:focus-within {
-  scrollbar-color: var(--vp-c-default-1) transparent;
+  --ok-thumb: var(--ok-thumb-rest);
 }
 
 #VPSidebarNav .group + .group {
